@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { LocalServer } from "../dist/main/local-server.js";
 import { writePayloadManifest } from "../dist/main/payload-manifest.js";
@@ -86,6 +87,37 @@ test("a start unpacks the payload and the world answers; stopped, it is asleep",
     assert.equal(w.local.status(false).state, "stopped");
   } finally {
     await w.cleanup();
+  }
+});
+
+// One of the project's releases hands its world the key it signs tunnel
+// broker requests with, so the world's own calls (voice relay servers,
+// assistant links) are told apart from a renamed copy's; a build from a
+// clone has no key and adds nothing. The key is set the way the release
+// workflow's stamp leaves it, on the compiled module.
+test("the device world is started with the release's broker key, and with none in a build that has none", async () => {
+  const buildKey = createRequire(import.meta.url)("../dist/shared/build-key.js");
+  const key = `apps1.${"a1".repeat(32)}`;
+  const kept = process.env.ODM_BROKER_KEY;
+  delete process.env.ODM_BROKER_KEY;
+  try {
+    for (const stamped of ["", key]) {
+      const w = await world();
+      const envFile = path.join(w.dir, "env.json");
+      process.env.ODM_TEST_ENV_FILE = envFile;
+      buildKey.BROKER_BUILD_KEY = stamped;
+      try {
+        await w.local.start();
+        const env = JSON.parse(read(envFile));
+        assert.equal(env.ODM_BROKER_KEY, stamped || undefined);
+      } finally {
+        buildKey.BROKER_BUILD_KEY = "";
+        delete process.env.ODM_TEST_ENV_FILE;
+        await w.cleanup();
+      }
+    }
+  } finally {
+    if (kept !== undefined) process.env.ODM_BROKER_KEY = kept;
   }
 });
 

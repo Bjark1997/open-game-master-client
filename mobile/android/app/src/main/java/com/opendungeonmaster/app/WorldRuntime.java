@@ -480,6 +480,12 @@ public final class WorldRuntime {
         // Tells the server it is the shell's own world, so its admin panel
         // hides what the shell manages (address, sign-ups, voice, Discord).
         env.put("ODM_DEVICE_WORLD", "1");
+        // The world's own calls to the tunnel broker (voice relay servers,
+        // assistant links) are signed as this release's, like the app's
+        // (src/shared/broker-signature.ts). app/build.gradle takes the key
+        // from the release workflow; a build from a clone has none.
+        String brokerKey = app.getString(R.string.odm_broker_key);
+        if (!brokerKey.isEmpty()) env.put("ODM_BROKER_KEY", brokerKey);
         env.put("ODM_SETUP_CODE", setupCodeFor(dbKey));
         // The server refuses uploads once the disk would drop below 1 GB
         // free, sized for a server's volume. Plenty of phones live under

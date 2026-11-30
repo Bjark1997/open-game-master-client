@@ -353,6 +353,13 @@ npm start               # builds and launches the desktop app
 changing Electron or the server. `vendor/server` is a build artifact and never
 committed.
 
+A build from a clone asks the project's tunnel broker unsigned: only the
+project's own releases carry the key it signs with. The broker runs on the
+project's Cloudflare account and is kept for those releases, so a fork deploys
+`workers/tunnel-broker` from the server repository on its own account and
+changes `DEFAULT_BROKER_URL` in `src/shared/broker.ts` (until it does, sharing
+falls back to an anonymous quick tunnel).
+
 ### Checks
 
 ```bash
@@ -496,7 +503,10 @@ Promote a beta that held up with
 release it bundles (its release body names it); the rules are in the server's
 [releases.md](https://github.com/Lebbitheplow/open-game-master/blob/main/docs/releases.md). The Android signing key comes from the
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`
-repository secrets. Keep `package.json` and `mobile/package.json` on the same version;
+repository secrets. The `OGM_BROKER_KEY` repository secret is the key the released apps
+sign their tunnel broker requests with (`src/shared/build-key.ts`; the broker lists the
+same value in its `CLIENT_KEYS`), and a tagged release stops without it.
+Keep `package.json` and `mobile/package.json` on the same version;
 the Android upload refuses a tag that does not match.
 
 ## Privacy

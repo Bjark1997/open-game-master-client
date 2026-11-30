@@ -5,6 +5,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { BROKER_BUILD_KEY } from "../shared/build-key";
 import { lanOrigin, readInterfaces } from "../shared/lan";
 import type { LocalStatus, RepairResult, VerifyReport } from "../shared/types";
 import { linkModuleAliases, materializeRunTree } from "./run-tree";
@@ -365,6 +366,10 @@ export class LocalServer {
         // Tells the server it is the shell's own world, so its admin panel
         // hides what the shell manages (address, sign-ups, voice, Discord).
         ODM_DEVICE_WORLD: "1",
+        // The world's own calls to the tunnel broker (voice relay servers,
+        // assistant links) are signed as this release's, like the shell's
+        // (src/shared/broker-signature.ts). A build with no key adds nothing.
+        ...(BROKER_BUILD_KEY ? { ODM_BROKER_KEY: BROKER_BUILD_KEY } : {}),
         ODM_SETUP_CODE: this.setupCode,
         ODM_PORTAL_SECRET: this.portalSecret(),
         // The server refuses uploads once the disk would drop below 1 GB

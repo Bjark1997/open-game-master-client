@@ -28,6 +28,11 @@ android {
         versionCode appVersionCode
         versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // The key the phone-hosted world signs its tunnel broker calls with
+        // (WorldRuntime hands it to the server it starts): the release
+        // workflow's OGM_BROKER_KEY, a repository secret. Empty in a build
+        // from a clone, whose world then asks the broker unsigned.
+        resValue "string", "odm_broker_key", System.getenv('OGM_BROKER_KEY') ?: ''
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

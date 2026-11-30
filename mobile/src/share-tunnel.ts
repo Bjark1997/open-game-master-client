@@ -49,6 +49,9 @@ export interface ShareTunnelDeps {
   ): Promise<JsonReply>;
   // "" means the official broker.
   brokerUrl(): string;
+  // The headers for one broker request, signed when this is one of the
+  // project's own releases (src/shared/broker-signature.ts).
+  sign(method: string, url: string, headers?: Record<string, string>): Promise<Record<string, string>>;
   // Makes sure the world runs and returns its local port.
   worldPort(): Promise<number>;
   // Tells the world where it is reachable ("" when the share ended) so
@@ -93,8 +96,10 @@ export function createShareTunnel(deps: ShareTunnelDeps) {
 
   async function requestSession(port: number): Promise<BrokerSession | null> {
     try {
-      const reply = await deps.fetchJson(`${brokerBase()}/session`, {
+      const endpoint = `${brokerBase()}/session`;
+      const reply = await deps.fetchJson(endpoint, {
         method: "POST",
+        headers: await deps.sign("POST", endpoint),
         body: { port },
         timeoutMs: 15_000,
       });
@@ -109,10 +114,11 @@ export function createShareTunnel(deps: ShareTunnelDeps) {
     const current = session;
     session = null;
     if (!current) return;
+    const endpoint = `${brokerBase()}/session/${current.code}`;
     await deps
-      .fetchJson(`${brokerBase()}/session/${current.code}`, {
+      .fetchJson(endpoint, {
         method: "DELETE",
-        headers: { "x-session-secret": current.secret },
+        headers: await deps.sign("DELETE", endpoint, { "x-session-secret": current.secret }),
         timeoutMs: 10_000,
       })
       .catch(() => undefined);

@@ -49,6 +49,7 @@ import {
   TABLE_REFUSED_STATUS,
   tableEndpoint,
 } from "../../src/shared/broker";
+import { signedHeaders } from "../../src/shared/broker-signature";
 import {
   COVER_MAX_BYTES,
   coverRequestUrl,
@@ -914,9 +915,10 @@ async function publishRoomCodes(url: string): Promise<void> {
   const published = codes.filter((code) => !due.includes(code));
   const refused: string[] = [];
   for (const code of due) {
-    const reply = await fetchJson(tableEndpoint(DEFAULT_BROKER_URL, code), {
+    const endpoint = tableEndpoint(DEFAULT_BROKER_URL, code);
+    const reply = await fetchJson(endpoint, {
       method: "PUT",
-      headers: { "x-table-secret": await tableSecretFor(code) },
+      headers: await signedHeaders("PUT", endpoint, { "x-table-secret": await tableSecretFor(code) }),
       body: { url },
     }).catch(() => null);
     if (reply?.status === TABLE_REFUSED_STATUS) refused.push(code);
@@ -939,9 +941,10 @@ async function unpublishRoomCodes(): Promise<void> {
   publishLedger.clear();
   await savePublishedCodes([]);
   for (const code of codes) {
-    await fetchJson(tableEndpoint(DEFAULT_BROKER_URL, code), {
+    const endpoint = tableEndpoint(DEFAULT_BROKER_URL, code);
+    await fetchJson(endpoint, {
       method: "DELETE",
-      headers: { "x-table-secret": await tableSecretFor(code) },
+      headers: await signedHeaders("DELETE", endpoint, { "x-table-secret": await tableSecretFor(code) }),
     }).catch(() => undefined);
   }
 }
@@ -1020,7 +1023,8 @@ async function rememberJoinCode(id: string, code: string): Promise<void> {
 
 // Where a table is right now, or "" when nobody has it online.
 async function resolveRoomCode(code: string): Promise<string> {
-  const reply = await fetchJson(tableEndpoint(DEFAULT_BROKER_URL, code)).catch(() => null);
+  const endpoint = tableEndpoint(DEFAULT_BROKER_URL, code);
+  const reply = await fetchJson(endpoint, { headers: await signedHeaders("GET", endpoint) }).catch(() => null);
   if (!reply || reply.status !== 200) return "";
   return parseTableReply(reply.data);
 }
@@ -1051,6 +1055,7 @@ const shareTunnel = createShareTunnel({
   plugin: LocalWorld as unknown as SharePlugin,
   fetchJson,
   brokerUrl: () => "",
+  sign: signedHeaders,
   async worldPort() {
     const origin = await localWorld.start();
     return Number(new URL(origin).port);

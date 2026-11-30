@@ -16,6 +16,8 @@
 # API with another's screens; each job checks the payload says so too.
 # Android signing needs the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
 # ANDROID_KEY_ALIAS repo secrets.
+# OGM_BROKER_KEY is the key the released apps sign their tunnel broker
+# requests with; the broker lists the same value in its CLIENT_KEYS.
 #
 # electron-builder publishes to a draft release; the final publish job flips
 # it live once every required artifact is uploaded, as a beta while the
@@ -206,6 +208,14 @@ jobs:
           --version "$(node -p "require('electron/package.json').version")"
           --module-dir vendor/server --force
           --only better-sqlite3-multiple-ciphers
+      # The project's releases sign their tunnel broker requests with a key
+      # only this workflow holds (src/shared/build-key.ts); a tag here must
+      # have it, a fork's or a dry run without it builds unsigned.
+      - name: Stamp the broker key
+        env:
+          OGM_BROKER_KEY: ${{ secrets.OGM_BROKER_KEY }}
+          OGM_BROKER_KEY_REQUIRED: ${{ github.repository == 'Lebbitheplow/open-game-master-client' && startsWith(github.ref, 'refs/tags/v') }}
+        run: node scripts/stamp-build-key.mjs
       - name: Build and publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -317,6 +327,14 @@ jobs:
             "$built"*) echo "server $here" ;;
             *) echo "::error::payload is server $built, screens are server $here"; exit 1 ;;
           esac
+      # The project's releases sign their tunnel broker requests with a key
+      # only this workflow holds (src/shared/build-key.ts); a tag here must
+      # have it, a fork's or a dry run without it builds unsigned.
+      - name: Stamp the broker key
+        env:
+          OGM_BROKER_KEY: ${{ secrets.OGM_BROKER_KEY }}
+          OGM_BROKER_KEY_REQUIRED: ${{ github.repository == 'Lebbitheplow/open-game-master-client' && startsWith(github.ref, 'refs/tags/v') }}
+        run: node scripts/stamp-build-key.mjs
       - name: Build and publish the flatpak bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -420,6 +438,14 @@ jobs:
           tar -C mobile/runtime -xzf "mobile/runtime/$NODE_ANDROID_RELEASE.tar.gz"
           tar -C mobile/runtime -xzf "mobile/runtime/$CLOUDFLARED_ANDROID_RELEASE.tar.gz"
           ls mobile/runtime/node-android mobile/runtime/cloudflared-android
+      # The project's releases sign their tunnel broker requests with a key
+      # only this workflow holds (src/shared/build-key.ts); a tag here must
+      # have it, a fork's or a dry run without it builds unsigned.
+      - name: Stamp the broker key
+        env:
+          OGM_BROKER_KEY: ${{ secrets.OGM_BROKER_KEY }}
+          OGM_BROKER_KEY_REQUIRED: ${{ github.repository == 'Lebbitheplow/open-game-master-client' && startsWith(github.ref, 'refs/tags/v') }}
+        run: node scripts/stamp-build-key.mjs
       # The web assets come first: the payload leaves out the art they
       # already carry, so the bundler reads their manifest.
       - name: Build web assets and sync Capacitor
@@ -438,6 +464,8 @@ jobs:
           ODM_ANDROID_KEYSTORE: ${{ runner.temp }}/odm-release.keystore
           ODM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ODM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # The phone-hosted world's copy of the broker key (app/build.gradle).
+          OGM_BROKER_KEY: ${{ secrets.OGM_BROKER_KEY }}
         # --stacktrace: Gradle hides the cause of a packaging failure
         # otherwise, and the runner cannot be inspected after the fact.
         # The APK is the GitHub download for sideloaders, built for arm64

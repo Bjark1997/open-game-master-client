@@ -10,6 +10,7 @@ import {
   parseBrokerSession,
   type BrokerSession,
 } from "../shared/broker";
+import { signedHeaders } from "../shared/broker-signature";
 import type { TunnelStatus } from "../shared/types";
 import { rotateLog } from "./log-files";
 
@@ -175,9 +176,10 @@ export class QuickTunnel {
   // fallback takes over.
   private async requestBrokerSession(localPort: number): Promise<BrokerSession | null> {
     try {
-      const response = await fetch(`${brokerUrl()}/session`, {
+      const endpoint = `${brokerUrl()}/session`;
+      const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: await signedHeaders("POST", endpoint, { "content-type": "application/json" }),
         body: JSON.stringify({ port: localPort }),
         signal: AbortSignal.timeout(15_000),
       });
@@ -192,9 +194,10 @@ export class QuickTunnel {
     const session = this.session;
     this.session = null;
     if (!session) return;
-    await fetch(`${brokerUrl()}/session/${session.code}`, {
+    const endpoint = `${brokerUrl()}/session/${session.code}`;
+    await fetch(endpoint, {
       method: "DELETE",
-      headers: { "x-session-secret": session.secret },
+      headers: await signedHeaders("DELETE", endpoint, { "x-session-secret": session.secret }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => undefined);
   }

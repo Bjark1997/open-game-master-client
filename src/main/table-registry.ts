@@ -14,6 +14,7 @@ import {
   TABLE_REFUSED_STATUS,
   tableEndpoint,
 } from "../shared/broker";
+import { signedHeaders } from "../shared/broker-signature";
 import { CODE_SHAPE } from "../shared/deep-link";
 
 const TIMEOUT_MS = 8000;
@@ -66,9 +67,13 @@ export async function publishTables(input: {
   const published = input.codes.filter((code) => !due.includes(code));
   const refused: string[] = [];
   for (const code of due) {
-    const response = await send(tableEndpoint(brokerBase(), code), {
+    const endpoint = tableEndpoint(brokerBase(), code);
+    const response = await send(endpoint, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-table-secret": input.secretFor(code) },
+      headers: await signedHeaders("PUT", endpoint, {
+        "content-type": "application/json",
+        "x-table-secret": input.secretFor(code),
+      }),
       body: JSON.stringify({ url: input.url }),
     });
     if (response?.status === TABLE_REFUSED_STATUS) refused.push(code);
@@ -89,9 +94,10 @@ export async function dropTables(input: {
   ledger.clear();
   const failed: string[] = [];
   for (const code of input.codes) {
-    const response = await send(tableEndpoint(brokerBase(), code), {
+    const endpoint = tableEndpoint(brokerBase(), code);
+    const response = await send(endpoint, {
       method: "DELETE",
-      headers: { "x-table-secret": input.secretFor(code) },
+      headers: await signedHeaders("DELETE", endpoint, { "x-table-secret": input.secretFor(code) }),
     });
     // Kept for the next sync only when trying again can help: no answer, or
     // the broker failing. A code the broker refuses (claimed by another
@@ -103,7 +109,8 @@ export async function dropTables(input: {
 
 // Where a table is right now, or "" when no host has it online.
 export async function resolveTable(code: string): Promise<string> {
-  const response = await send(tableEndpoint(brokerBase(), code), { method: "GET" });
+  const endpoint = tableEndpoint(brokerBase(), code);
+  const response = await send(endpoint, { method: "GET", headers: await signedHeaders("GET", endpoint) });
   if (!response?.ok) return "";
   return parseTableReply(await response.json().catch(() => null));
 }
