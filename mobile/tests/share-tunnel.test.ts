@@ -30,6 +30,9 @@ function harness(overrides: {
   const reachable = overrides.reachable ?? true;
   const plugin: SharePluginStatus = { available: true, running: false, url: "", mode: "" };
   const calls: string[] = [];
+  // What the broker was sent: each request's headers, and what was signed.
+  const brokerHeaders: Array<Record<string, string>> = [];
+  const signed: string[] = [];
   const published: string[] = [];
   const events: ShellEvent[] = [];
   let clock = 0;
@@ -50,6 +53,7 @@ function harness(overrides: {
     },
     fetchJson: async (url, init) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.includes("/session")) brokerHeaders.push({ ...(init?.headers ?? {}) });
       if (url.endsWith("/session")) {
         if (overrides.gate) await overrides.gate;
         if (broker === "down") return { status: 503, data: null };
@@ -66,6 +70,10 @@ function harness(overrides: {
       throw new Error(`unexpected ${url}`);
     },
     brokerUrl: () => "",
+    sign: async (method, url, headers = {}) => {
+      signed.push(`${method} ${url}`);
+      return { ...headers, "x-build-signature": `signed ${method} ${new URL(url).pathname}` };
+    },
     worldPort: async () => 3210,
     publish: async (url) => {
       published.push(url);
@@ -76,8 +84,23 @@ function harness(overrides: {
     },
     now: () => clock,
   };
-  return { tunnel: createShareTunnel(deps), calls, published, events, plugin };
+  return { tunnel: createShareTunnel(deps), calls, published, events, plugin, brokerHeaders, signed };
 }
+
+test("the named address is asked for and handed back signed, each for its own request", async () => {
+  const h = harness();
+  await h.tunnel.start();
+  await h.tunnel.stop();
+  assert.deepEqual(h.signed, [
+    "POST https://broker.opengamemaster.com/session",
+    "DELETE https://broker.opengamemaster.com/session/ABCD1234",
+  ]);
+  assert.deepEqual(h.brokerHeaders[0], { "x-build-signature": "signed POST /session" });
+  assert.deepEqual(h.brokerHeaders[1], {
+    "x-session-secret": "shh",
+    "x-build-signature": "signed DELETE /session/ABCD1234",
+  });
+});
 
 test("a broker session becomes a named tunnel once DNS and the edge answer", async () => {
   const h = harness();
