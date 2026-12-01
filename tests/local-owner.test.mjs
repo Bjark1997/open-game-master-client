@@ -3,127 +3,210 @@ import test from "node:test";
 import { enterLocalWorld } from "../dist/main/local-owner.js";
 
 // The device world's owner, against a fake store and world. `accounts` is
-// what the world holds; `owner` whether it still waits for its first one.
-function harness({ profile = null, token = null, valid = false, accounts = {}, says = true, registerFails = false, canRecover = true } = {}) {
+// what the world holds (the first is its owner). `down` is how many more
+// requests go unanswered before the world wakes (a slow start on Windows);
+// every unanswered request throws with no status, as the shell's api() does.
+function harness({
+  profile = null,
+  token = null,
+  sessions = [],
+  accounts = {},
+  down = 0,
+  registerFails = false,
+  canRecover = true,
+  busyLogins = 0,
+} = {}) {
   let kept = profile;
+  let storedToken = token;
+  let asleep = down;
+  let busy = busyLogins;
+  let clock = 0;
   const calls = [];
-  const world = { accounts: { ...accounts } };
+  const world = { accounts: { ...accounts }, sessions: new Set(sessions) };
+  const unanswered = () => Object.assign(new Error("Could not reach the world."), { status: undefined });
+  const refused = (status, message) => Object.assign(new Error(message), { status });
+  const answers = () => {
+    if (asleep > 0) {
+      asleep -= 1;
+      return false;
+    }
+    return true;
+  };
+  const grant = (username) => {
+    const tok = `tok-${username}-${calls.length}`;
+    world.sessions.add(tok);
+    return { token: tok, expiresAt: "2030-01-01T00:00:00.000Z", username };
+  };
   const deps = {
-    token: () => token,
-    tokenIsValid: async () => valid,
+    token: () => storedToken,
+    sessionState: async (tok) => {
+      calls.push("me");
+      if (!answers()) return "unreachable";
+      return world.sessions.has(tok) ? "ok" : "rejected";
+    },
     profile: () => kept,
     login: async (username, password) => {
       calls.push(`login:${username}`);
-      if (world.accounts[username] !== password) throw new Error("Wrong username or password.");
-      return { token: `tok-${username}`, expiresAt: "2030-01-01T00:00:00.000Z", username };
+      if (!answers()) throw unanswered();
+      if (busy > 0) {
+        busy -= 1;
+        throw refused(503, "The server is busy.");
+      }
+      if (world.accounts[username] !== password) throw refused(401, "Wrong username or password.");
+      return grant(username);
     },
     register: async (username, password) => {
       calls.push(`register:${username}`);
-      if (Object.keys(world.accounts).length) throw new Error("Ask the host for the table's room code.");
+      if (Object.keys(world.accounts).length) throw refused(409, "This server has just been set up. Log in instead.");
       world.accounts[username] = password;
       if (registerFails) throw new Error("The sign-in after it timed out.");
-      return { token: `tok-${username}`, expiresAt: "2030-01-01T00:00:00.000Z", username };
+      return grant(username);
     },
-    // The world's owner is its first account; an older world has no route.
+    // The server's /api/auth/recover-owner: an empty or unknown-but-admin
+    // name is the world's first admin, its owner.
     recover: async (username, password) => {
       calls.push(`recover:${username}`);
+      if (!answers()) throw unanswered();
       const owner = Object.keys(world.accounts)[0];
-      // An older world answers 404: the route never ran.
-      if (!canRecover || !owner) throw Object.assign(new Error("Not found."), { status: 404 });
+      if (!canRecover) throw refused(404, "Not found.");
+      if (!owner) throw refused(404, "This world has no owner yet.");
       world.accounts[owner] = password;
-      return { token: `tok-${owner}`, expiresAt: "2030-01-01T00:00:00.000Z", username: owner };
+      return grant(owner);
     },
-    awaitsOwner: async () => (says ? Object.keys(world.accounts).length === 0 : null),
+    awaitsOwner: async () => {
+      calls.push("providers");
+      if (!answers()) return null;
+      return Object.keys(world.accounts).length === 0;
+    },
     hold: (username, secret) => {
       calls.push(`hold:${username}`);
       kept = { username, secret };
+      storedToken = null;
     },
-    adopt: (grant, secret) => {
-      calls.push(`adopt:${grant.username}`);
-      kept = { username: grant.username, secret: secret ?? kept?.secret ?? null };
+    adopt: (g, secret) => {
+      calls.push(`adopt:${g.username}`);
+      kept = { username: g.username, secret };
+      storedToken = g.token;
     },
     profileName: () => "kaleb",
-    mintSecret: () => "minted-secret",
+    mintSecret: () => `minted-${calls.length}`,
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+    },
   };
-  return { deps, calls, world, kept: () => kept };
+  return { deps, calls, world, kept: () => kept, token: () => storedToken, clock: () => clock };
 }
 
-test("a world whose database exists but has no account yet makes its owner (the timed-out first start)", async () => {
-  // The file test says "not fresh"; the world itself says it has no owner.
+const sessionLike = (entry) => assert.equal(entry.kind, "session", `expected a session, got ${JSON.stringify(entry)}`);
+
+test("a fresh world gets its owner made, with no form", async () => {
   const h = harness();
-  const entered = await enterLocalWorld(h.deps, false);
+  const entered = await enterLocalWorld(h.deps);
   assert.equal(entered.kind, "created");
   assert.equal(entered.grant.username, "kaleb");
-  assert.deepEqual(h.world.accounts, { kaleb: "minted-secret" });
-  assert.deepEqual(h.calls, ["hold:kaleb", "register:kaleb", "adopt:kaleb"]);
+  assert.deepEqual(Object.keys(h.world.accounts), ["kaleb"]);
+});
+
+test("a world whose database exists but has no account yet makes its owner (the timed-out first start)", async () => {
+  const h = harness({ profile: { username: "brakka", secret: "kept-secret" } });
+  const entered = await enterLocalWorld(h.deps);
+  assert.equal(entered.kind, "created");
+  assert.deepEqual(h.world.accounts, { brakka: "kept-secret" }, "the kept name and password are used again");
 });
 
 test("the profile is kept before the world hears of it, so a lost answer still signs in next time", async () => {
   const h = harness({ registerFails: true });
-  await assert.rejects(enterLocalWorld(h.deps, true), /timed out/);
-  // The account exists and the shell still holds its password.
-  assert.deepEqual(h.kept(), { username: "kaleb", secret: "minted-secret" });
-  h.calls.length = 0;
-  const entered = await enterLocalWorld(h.deps, false);
-  assert.deepEqual(entered, { kind: "session", token: "tok-kaleb" });
-  assert.deepEqual(h.calls, ["login:kaleb", "adopt:kaleb"], "no second account is asked for");
-});
-
-test("a kept profile whose account never came to be is registered again under the same name and password", async () => {
-  const h = harness({ profile: { username: "brakka", secret: "kept-secret" } });
-  const entered = await enterLocalWorld(h.deps, false);
-  assert.equal(entered.kind, "created");
-  assert.deepEqual(h.world.accounts, { brakka: "kept-secret" });
-});
-
-test("a world with an owner and no kept password asks for a sign-in, and makes nothing", async () => {
-  const h = harness({ accounts: { someone: "theirs" } });
-  assert.deepEqual(await enterLocalWorld(h.deps, true), { kind: "needs-login" });
-  assert.equal(h.calls.some((call) => call.startsWith("register")), false);
+  await assert.rejects(enterLocalWorld(h.deps), /timed out/);
+  assert.equal(h.kept().username, "kaleb");
+  const entered = await enterLocalWorld(h.deps);
+  sessionLike(entered);
+  assert.equal(Object.keys(h.world.accounts).length, 1, "no second account is asked for");
 });
 
 test("a live token is used as it is, and an expired one renews from the kept password", async () => {
-  const live = harness({ token: "tok-live", valid: true });
-  assert.deepEqual(await enterLocalWorld(live.deps, false), { kind: "session", token: "tok-live" });
-  assert.deepEqual(live.calls, []);
+  const live = harness({ token: "tok-live", sessions: ["tok-live"], accounts: { kaleb: "s" } });
+  assert.deepEqual(await enterLocalWorld(live.deps), { kind: "session", token: "tok-live" });
   const lapsed = harness({ token: "tok-old", profile: { username: "kaleb", secret: "s" }, accounts: { kaleb: "s" } });
-  assert.deepEqual(await enterLocalWorld(lapsed.deps, false), { kind: "session", token: "tok-kaleb" });
+  sessionLike(await enterLocalWorld(lapsed.deps));
+  assert.equal(lapsed.world.accounts.kaleb, "s", "the password is not replaced when it still works");
 });
 
-test("a world that cannot say falls back to whether its database was new", async () => {
-  const fresh = harness({ says: false });
-  assert.equal((await enterLocalWorld(fresh.deps, true)).kind, "created");
-  const old = harness({ says: false });
-  assert.deepEqual(await enterLocalWorld(old.deps, false), { kind: "needs-login" });
-});
+// The lockouts players reported: each used to end on "Sign in to your
+// local account", a form asking for a password the app made up and never
+// showed.
 
-test("an owner whose made-up password stopped signing in is let back in with the setup code (issue 909)", async () => {
-  // The host reset their own account from Admin > Users: the world holds a
-  // temporary password nobody saw, and the shell still keeps the old one.
-  const h = harness({ profile: { username: "kaleb", secret: "old-secret" }, accounts: { kaleb: "temporary" } });
-  const entered = await enterLocalWorld(h.deps, false);
-  assert.deepEqual(entered, { kind: "session", token: "tok-kaleb" });
-  assert.deepEqual(h.world.accounts, { kaleb: "minted-secret" });
-  assert.deepEqual(h.kept(), { username: "kaleb", secret: "minted-secret" });
-  assert.deepEqual(h.calls, ["login:kaleb", "hold:kaleb", "recover:kaleb", "adopt:kaleb"]);
-  // And the next entry signs in with the new one, no recovery needed.
+test("the keychain cannot read the stored password back: the setup code lets the owner in", async () => {
+  // Windows DPAPI or a Linux keyring that will not open: the store has the
+  // profile's name but token() and the secret read as null.
+  const h = harness({ profile: { username: "kaleb", secret: null }, accounts: { kaleb: "unreadable" } });
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.ok(h.calls.includes("recover:kaleb"));
+  assert.equal(h.world.accounts.kaleb, h.kept().secret, "the app now holds the owner's password");
+  // And the next start signs straight in.
   h.calls.length = 0;
-  assert.deepEqual(await enterLocalWorld(h.deps, false), { kind: "session", token: "tok-kaleb" });
-  assert.deepEqual(h.calls, ["login:kaleb", "adopt:kaleb"]);
-});
-
-test("a world too old to recover its owner still asks for a sign-in", async () => {
-  const h = harness({ profile: { username: "kaleb", secret: "old-secret" }, accounts: { kaleb: "temporary" }, canRecover: false });
-  assert.deepEqual(await enterLocalWorld(h.deps, false), { kind: "needs-login" });
-  assert.deepEqual(h.world.accounts, { kaleb: "temporary" });
-  // The world refused, so the password the shell kept is kept: the sign-in
-  // may have failed for a reason of its own (a lockout, a busy world).
-  assert.deepEqual(h.kept(), { username: "kaleb", secret: "old-secret" });
-});
-
-test("a password the player chose is never replaced: they are asked to type it", async () => {
-  const h = harness({ profile: { username: "kaleb", secret: null }, accounts: { kaleb: "their-own" } });
-  assert.deepEqual(await enterLocalWorld(h.deps, false), { kind: "needs-login" });
+  sessionLike(await enterLocalWorld(h.deps));
   assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
-  assert.deepEqual(h.world.accounts, { kaleb: "their-own" });
+});
+
+test("the saved-servers file was lost or unreadable this run: the world names its owner and lets them in", async () => {
+  const h = harness({ profile: null, accounts: { kaleb: "theirs" } });
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.ok(h.calls.includes("recover:"), "recovered with no name: the world's owner");
+  assert.equal(h.kept().username, "kaleb");
+  assert.equal(h.calls.some((call) => call.startsWith("register")), false, "no second account");
+});
+
+test("a password changed inside the game, or reset from Admin > Users (issue 909), lets the owner back in", async () => {
+  const h = harness({ profile: { username: "kaleb", secret: "old" }, accounts: { kaleb: "temporary" } });
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.equal(h.world.accounts.kaleb, h.kept().secret);
+});
+
+test("a world slow to wake after a restart is waited for, then entered, with nothing replaced", async () => {
+  // Windows Defender reading a fresh install: the health check answered but
+  // the next dozen requests time out.
+  const h = harness({ token: "tok-live", sessions: ["tok-live"], profile: { username: "kaleb", secret: "s" }, accounts: { kaleb: "s" }, down: 12 });
+  assert.deepEqual(await enterLocalWorld(h.deps), { kind: "session", token: "tok-live" });
+  assert.equal(h.world.accounts.kaleb, "s");
+  assert.equal(h.calls.some((call) => call.startsWith("recover")), false, "a silent world is never taken for a wrong password");
+});
+
+test("a world that never answers is reported as slow, never as a sign-in, and nothing is replaced", async () => {
+  const h = harness({ token: "tok-live", sessions: ["tok-live"], profile: { username: "kaleb", secret: "s" }, accounts: { kaleb: "s" }, down: 1e9 });
+  assert.deepEqual(await enterLocalWorld(h.deps, { patienceMs: 30_000, retryMs: 2_000 }), { kind: "unreachable" });
+  assert.equal(h.clock() >= 30_000, true, "it waited out its patience");
+  assert.deepEqual(h.kept(), { username: "kaleb", secret: "s" });
+  assert.equal(h.token(), "tok-live", "the stored session is kept");
+});
+
+test("a busy password queue (503) is waited out, not taken for a refusal", async () => {
+  const h = harness({ profile: { username: "kaleb", secret: "s" }, accounts: { kaleb: "s" }, busyLogins: 3 });
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.equal(h.world.accounts.kaleb, "s");
+  assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
+});
+
+test("a recovery whose answer is lost keeps the new password, and the next entry gets in", async () => {
+  const h = harness({ profile: { username: "kaleb", secret: null }, accounts: { kaleb: "unreadable" } });
+  const recover = h.deps.recover;
+  let lose = true;
+  h.deps.recover = async (username, password) => {
+    const result = await recover(username, password);
+    if (lose) {
+      lose = false;
+      throw new Error("The answer was lost.");
+    }
+    return result;
+  };
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.equal(h.world.accounts.kaleb, h.kept().secret);
+});
+
+test("only a world that refuses even the setup code is left for a form, and the kept password is put back", async () => {
+  const h = harness({ profile: { username: "kaleb", secret: "old" }, accounts: { kaleb: "temporary" }, canRecover: false });
+  const entered = await enterLocalWorld(h.deps);
+  assert.equal(entered.kind, "refused");
+  assert.deepEqual(h.kept(), { username: "kaleb", secret: "old" });
+  assert.equal(h.world.accounts.kaleb, "temporary");
 });

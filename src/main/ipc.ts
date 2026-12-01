@@ -70,12 +70,12 @@ import {
   sessionState,
   speechEngine,
   tableAt,
-  tokenIsValid,
   type TokenGrant,
   whoAmI,
   worldRequest,
 } from "./odm-api";
 import { enterLocalWorld, type LocalEntry, type LocalOwnerDeps } from "./local-owner";
+import { WORLD_WAKING_SLOWLY } from "../shared/own-world";
 import { commitWorldImport, discardWorldTransfer, exportFileName, runWorldJob } from "../shared/world-transfer";
 import { LOCAL_SERVER_ID, type ServerStore, type StoredServer } from "./servers";
 import { prepareRemoteConnection } from "./remote-preparation";
@@ -922,7 +922,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   // a form (src/main/local-owner.ts).
   const localOwner = (): LocalOwnerDeps => ({
     token: () => store.token(LOCAL_SERVER_ID),
-    tokenIsValid: (token) => tokenIsValid(local.origin, token),
+    sessionState: (token) => sessionState(local.origin, token),
     profile: () => {
       const entry = store.get(LOCAL_SERVER_ID);
       return entry ? { username: entry.username, secret: store.secret(LOCAL_SERVER_ID) } : null;
@@ -1108,15 +1108,14 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   // local:play makes it, so a new computer can take in a world straight
   // away; the import replaces it anyway.
   const localSession = async (): Promise<string> => {
-    const fresh = local.status(localHasAccount()).firstRun;
     await local.start();
-    const entered = await enterLocalWorld(localOwner(), fresh);
+    const entered = await enterLocalWorld(localOwner());
     if (entered.kind === "session") return entered.token;
     if (entered.kind === "created") {
       await ensureLocalVoice();
       return entered.grant.token;
     }
-    throw new Error("Enter your world from the home screen first, then try again.");
+    throw new Error(entered.kind === "unreachable" ? WORLD_WAKING_SLOWLY : entered.reason);
   };
 
   // Narration and the sound library (src/shared/world-media.ts), from
@@ -1279,9 +1278,6 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   });
 
   shellIpc.handle("local:play", async (_event, joinCode: unknown, path: unknown): Promise<ConnectResult> => {
-    // Read before start(): booting the server creates the database, which is
-    // the "has this world ever existed" signal.
-    const freshWorld = local.status(localHasAccount()).firstRun;
     try {
       await local.start();
     } catch (err) {
@@ -1298,11 +1294,13 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
       new Promise((resolve) => setTimeout(resolve, LOCAL_AI_ENTRY_WAIT_MS)),
     ]);
     void localAi.startComfy().catch(() => win.sendEvent({ kind: "local-ai-progress", status: localAi.status() }));
-    // The stored session, a fresh one from the kept profile password, or
-    // the owner's profile made now on a world that has none yet.
+    // The stored session, a fresh one from the kept profile password or the
+    // setup code, or the owner's profile made now on a world that has none
+    // yet (src/shared/own-world.ts). A world slow to answer is waited for
+    // and then reported as slow, never met with a sign-in form.
     let entered: LocalEntry;
     try {
-      entered = await enterLocalWorld(localOwner(), freshWorld);
+      entered = await enterLocalWorld(localOwner());
     } catch (err) {
       return { ok: false, needsLogin: false, error: fail(err).error };
     }
@@ -1312,14 +1310,16 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
       // first, then calls back in to play.
       return { ok: true, firstSetup: true };
     }
-    if (entered.kind === "needs-login") {
-      return { ok: false, needsLogin: true, error: "Sign in to your local account." };
+    if (entered.kind === "unreachable") {
+      return { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY };
+    }
+    if (entered.kind === "refused") {
+      return { ok: false, needsLogin: true, error: entered.reason };
     }
     const token = entered.token;
-    const entry = store.get(LOCAL_SERVER_ID);
-    if (!entry) {
-      return { ok: false, needsLogin: true, error: "Sign in to your local account." };
-    }
+    // A session with no profile behind it used to be sent to the sign-in
+    // form too; the session opens the world either way.
+    const tokenExpiresAt = store.get(LOCAL_SERVER_ID)?.tokenExpiresAt ?? "";
     // An image stack removed while the world slept left it wired to a
     // ComfyUI that is gone; unwired here, in the background.
     if (!localAi.status().comfy.installed) void unwireImageAi(local.origin, token, localAi.comfy.origin());
@@ -1332,7 +1332,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
       partitionFor(LOCAL_SERVER_ID),
       local.origin,
       token,
-      entry.tokenExpiresAt,
+      tokenExpiresAt,
     );
     win.attachView(
       local.origin,
