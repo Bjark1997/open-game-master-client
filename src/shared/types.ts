@@ -656,6 +656,13 @@ export interface OdmBridge {
   homeFeed(): Promise<HomeFeed>;
   homeFeedCached(): Promise<HomeFeed>;
   localStart(): Promise<Result<{ status: LocalStatus }>>;
+  // A session for the device world's owner that the world itself accepts
+  // (src/shared/own-world.ts): the stored one checked, renewed, or let back
+  // in with the setup code. The native screens open over this, never over
+  // the stored token as it is.
+  localSession?(): Promise<
+    { ok: true; origin: string; token: string } | { ok: false; needsLogin: boolean; error: string }
+  >;
   localCreateAccount(input: {
     username: string;
     password: string;

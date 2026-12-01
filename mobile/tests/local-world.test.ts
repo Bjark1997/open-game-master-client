@@ -645,3 +645,28 @@ test("only a world that refuses recovery, or a native side with no setup code, i
   assert.equal(!noCodeResult.ok && noCodeResult.needsLogin, true);
   assert.equal(noCode.calls.some((call) => call.startsWith("recover")), false);
 });
+
+test("the native screens' session is checked with the world: a revoked token is renewed, not handed over", async () => {
+  // A password changed in the game, or an admin's reset, ended the stored
+  // session while the phone still holds it: handed over as it was, the
+  // screens only sent the player home again, on every press.
+  const h = harness({
+    world: { firstRun: false, setupCode: "phone-setup-code" },
+    profile: { username: "kaleb", secret: "s3cret", token: "revoked", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    tokenValid: false,
+    recover: "works",
+  });
+  const session = await createLocalWorld(h.deps).session();
+  assert.deepEqual(session, { ok: true, origin: "http://127.0.0.1:3210", token: "tok-relogin" });
+  assert.equal(h.profile()?.token, "tok-relogin");
+});
+
+test("a world that never answers gives the native screens no session, and says it is slow", async () => {
+  const h = harness({
+    world: { firstRun: false, setupCode: "phone-setup-code" },
+    profile: { username: "kaleb", secret: "s3cret", token: "tok", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    recover: "works",
+    silent: true,
+  });
+  assert.deepEqual(await createLocalWorld(h.deps).session(), { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY });
+});

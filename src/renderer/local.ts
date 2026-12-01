@@ -19,9 +19,15 @@ export async function playLocal(btn: HTMLButtonElement | null, path = ""): Promi
   // The app's own screens once the world has a profile; the first run and
   // a lapsed sign-in go through the shell's own flow below.
   const native = await tryOpenNativeLocal(state.joinIntent?.code, path).catch(() => false);
-  if (native) {
+  if (native === true) {
     if (btn) btn.disabled = false;
     state.joinIntent = null;
+    return;
+  }
+  if (native) {
+    if (btn) btn.disabled = false;
+    if (native.failed.needsLogin) renderLocalAccount("login", native.failed.error);
+    else renderLocalTrouble(native.failed.error, path);
     return;
   }
   const result = await localPlayAt(state.joinIntent?.code, path);

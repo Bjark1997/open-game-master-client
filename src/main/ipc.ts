@@ -1118,6 +1118,23 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     throw new Error(entered.kind === "unreachable" ? WORLD_WAKING_SLOWLY : entered.reason);
   };
 
+  // The native game screens' session for the device world. host:session
+  // hands over the stored token unchecked, and a token the world had
+  // revoked (a password changed in the game, an admin's reset) opened
+  // screens whose first answer sent the player home, again on every press.
+  shellIpc.handle("local:session", async () => {
+    try {
+      await local.start();
+      const entered = await enterLocalWorld(localOwner());
+      if (entered.kind === "unreachable") return { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY };
+      if (entered.kind === "refused") return { ok: false, needsLogin: true, error: entered.reason };
+      if (entered.kind === "created") await ensureLocalVoice();
+      return { ok: true, origin: local.origin, token: entered.kind === "created" ? entered.grant.token : entered.token };
+    } catch (err) {
+      return { ok: false, needsLogin: false, error: fail(err).error };
+    }
+  });
+
   // Narration and the sound library (src/shared/world-media.ts), from
   // Settings: the world woken when it is asleep and asked through the
   // routes its own admin page uses.

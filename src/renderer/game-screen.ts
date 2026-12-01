@@ -16,7 +16,7 @@ import { renderHelp } from "./help.js";
 import { renderHome } from "./home.js";
 import { renderSettings } from "./settings.js";
 import { showShellToast } from "./toast.js";
-import { SESSION_LOST_NOTICE } from "../shared/session-watch.js";
+import { LOCAL_SESSION_LOST_NOTICE, SESSION_LOST_NOTICE } from "../shared/session-watch.js";
 import { connectAt, localPlayAt, refresh, refreshFeed, state, tunnelWatchers } from "./state.js";
 
 interface GameMount {
@@ -288,7 +288,7 @@ export async function tryOpenNative(
     // the app keeps the password).
     onSessionLost: () => {
       unmountGame();
-      showShellToast(SESSION_LOST_NOTICE);
+      showShellToast(hostId === LOCAL ? LOCAL_SESSION_LOST_NOTICE : SESSION_LOST_NOTICE);
       goHome();
     },
     // The device world's home is the app's home: its own title screen
@@ -324,8 +324,13 @@ export function gameNavigate(path: string): boolean {
   return true;
 }
 
-// The device world, natively: only once it has a profile and is awake.
-export async function tryOpenNativeLocal(joinCode: string | undefined, path: string): Promise<boolean> {
+// The device world, natively: only once it has a profile and is awake. A
+// session the world would not give back comes back as `failed`, for the
+// caller to show (src/renderer/local.ts); false means "take the other road".
+export async function tryOpenNativeLocal(
+  joinCode: string | undefined,
+  path: string,
+): Promise<boolean | { failed: { needsLogin: boolean; error: string } }> {
   if (state.local.state === "unavailable") return false;
   // The renderer's copy trails a profile just made (the guided setup ends
   // here), and with it the world opened in the old web view; the shell's
@@ -340,6 +345,12 @@ export async function tryOpenNativeLocal(joinCode: string | undefined, path: str
   const started = await window.odm.localStart();
   if (!started.ok) return false;
   state.local = started.status;
+  // The stored token as the world sees it now, renewed or let back in with
+  // the setup code where it is not (src/shared/own-world.ts). Opened over
+  // the stored token unchecked, a session the world had revoked showed the
+  // screens for a moment and sent the player home, on every press.
+  const checked = window.odm.localSession ? await window.odm.localSession() : null;
+  if (checked && !checked.ok) return { failed: { needsLogin: checked.needsLogin, error: checked.error } };
   const landing = landingPath(joinCode ?? "", path);
   // Nowhere in particular: the world is awake, and its home is this one.
   if (landing === "/") {
@@ -347,5 +358,10 @@ export async function tryOpenNativeLocal(joinCode: string | undefined, path: str
     goHome();
     return true;
   }
-  return tryOpenNative(LOCAL, landing, started.status.serverVersion);
+  return tryOpenNative(
+    LOCAL,
+    landing,
+    started.status.serverVersion,
+    checked?.ok ? { origin: checked.origin, token: checked.token } : undefined,
+  );
 }

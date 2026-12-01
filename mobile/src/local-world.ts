@@ -377,6 +377,28 @@ export function createLocalWorld(deps: LocalWorldDeps) {
     return { ok: true };
   }
 
+  // The native game screens' session for this world, checked with the world
+  // (renewed, or let back in with the setup code) rather than the stored
+  // token as it is: a token the world revoked opened screens that only sent
+  // the player home again.
+  async function session(): Promise<
+    { ok: true; origin: string; token: string } | { ok: false; needsLogin: boolean; error: string }
+  > {
+    try {
+      const origin = await start();
+      const entry = await enterOwn(origin);
+      if (entry.kind === "session") return { ok: true, origin, token: entry.token };
+      if (entry.kind === "refused") return { ok: false, needsLogin: true, error: entry.reason };
+      return {
+        ok: false,
+        needsLogin: false,
+        error: entry.kind === "unreachable" ? WORLD_WAKING_SLOWLY : "Your world has no owner yet.",
+      };
+    } catch (err) {
+      return { ok: false, needsLogin: false, error: fail(err).error };
+    }
+  }
+
   // Empty password means "mint one for me": the profile then behaves like
   // no account at all and renews itself. A chosen password is never kept.
   async function createAccount(input: {
@@ -700,6 +722,7 @@ export function createLocalWorld(deps: LocalWorldDeps) {
     status,
     start,
     play,
+    session,
     createAccount,
     login,
     configureAi,

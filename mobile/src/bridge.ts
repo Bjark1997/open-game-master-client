@@ -1858,6 +1858,7 @@ const bridge: OdmBridge = {
       return fail(err);
     }
   },
+  localSession: () => localWorld.session(),
   localCreateAccount: (input) =>
     localWorld.createAccount({
       username: String(input?.username ?? "").trim(),
