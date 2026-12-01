@@ -70,7 +70,9 @@ test("every manifest entry of the desktop build exists beside the bundle", () =>
   const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
   const dirs = Object.keys(manifest);
   assert.ok(dirs.includes("/assets/tiles/"), "the tiles were not shipped");
-  for (const prefix of ["/assets/ui/", "/assets/icons/", "/fx/", "/dice-box/", "/sidebar-icons/"]) {
+  // The sidebar tiles are painted glyphs under /assets/icons/ since server 0.42.2;
+  // /sidebar-icons/ ships only while the server still has the folder.
+  for (const prefix of ["/assets/ui/", "/assets/icons/", "/fx/", "/dice-box/"]) {
     assert.ok(dirs.some((dir) => dir.startsWith(prefix)), `${prefix} was not shipped`);
   }
   assert.ok(!dirs.some((dir) => dir.startsWith("/ambience/")), "ambience is login-gated and must not ship");
