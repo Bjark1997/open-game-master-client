@@ -451,12 +451,6 @@ jobs:
           npm run build && node scripts/stage-desktop-payload.mjs &&
           npx electron-builder --linux snap --publish never
           -c.linux.executableName=open-game-master
-      - name: The installed snap opens and stays up
-        run: |
-          sudo snap install --dangerous release/*.snap
-          sudo snap connect open-game-master:network-bind || true
-          sudo apt-get install -y xvfb
-          xvfb-run -a node scripts/smoke-installed.mjs launch /snap/bin/open-game-master
       - name: Keep the snap with the run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -464,6 +458,16 @@ jobs:
           path: release/*.snap
           if-no-files-found: error
           retention-days: 30
+      # On a failure the app's own output and the snap's connections say why.
+      - name: The installed snap opens and stays up
+        run: |
+          sudo snap install --dangerous release/*.snap
+          snap connections open-game-master
+          sudo apt-get install -y xvfb
+          if ! xvfb-run -a node scripts/smoke-installed.mjs launch /snap/bin/open-game-master; then
+            xvfb-run -a timeout 20 /snap/bin/open-game-master --enable-logging=stderr 2>&1 | tail -n 60 || true
+            exit 1
+          fi
       # Needs SNAPCRAFT_STORE_CREDENTIALS, from `snapcraft export-login` by
       # the snap's publisher. Without it a tag still builds and checks the
       # snap, and says the upload was skipped.
