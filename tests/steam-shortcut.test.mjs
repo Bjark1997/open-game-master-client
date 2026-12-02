@@ -134,7 +134,7 @@ test("each Linux install starts the way it can: a flatpak through flatpak, the r
     launchOptions: "run com.opendungeonmaster.client",
     flatpakId: "com.opendungeonmaster.client",
   });
-  for (const kind of ["dev", "snap", "nsis", "mac"]) assert.equal(steamTarget({ ...place, kind }), null, kind);
+  for (const kind of ["dev", "snap", "nsis", "store", "mac"]) assert.equal(steamTarget({ ...place, kind }), null, kind);
   assert.equal(steamTarget({ ...place, kind: "appimage" }), null, "an AppImage run that lost $APPIMAGE");
   assert.equal(canAddToSteam("flatpak", "linux"), true);
   assert.equal(canAddToSteam("portable", "win32"), false);

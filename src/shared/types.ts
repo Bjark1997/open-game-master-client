@@ -335,10 +335,12 @@ export interface SoundLibraryStatus {
 
 // How this build reached the machine; decides whether the app may replace
 // itself ("appimage", "nsis") or must point at the real update channel.
+// "store" is the Microsoft Store's MSIX package, which only the Store updates.
 export type InstallKind =
   | "appimage"
   | "flatpak"
   | "snap"
+  | "store"
   | "managed"
   | "portable"
   | "nsis"

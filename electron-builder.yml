@@ -110,9 +110,25 @@ mac:
   identity: "-"
   hardenedRuntime: false
 # NSIS installer only; a portable exe would double the Windows downloads and
-# the installer is what latest.yml / the in-app updater track.
+# the installer is what latest.yml / the in-app updater track. The Microsoft
+# Store package (appx below) is built by its own command in release.yml and
+# never published to GitHub, so it stays out of this list.
 win:
   target: [nsis]
+# The Microsoft Store package. Its identity is the one Partner Center gave
+# the reserved name (Product identity); none of it is secret. It goes up
+# unsigned: the Store signs it once it passes certification, and Windows
+# installs an unsigned package nowhere else. The tiles come from build/appx,
+# rendered by scripts/make-icons.mjs. The odm:// invite links are declared
+# from the protocols block above.
+appx:
+  identityName: lebbi.OpenGameMaster
+  publisher: CN=781162D4-C34E-4DA7-A8DF-7B21DEBB9903
+  publisherDisplayName: lebbi
+  applicationId: OpenGameMaster
+  displayName: Open Game Master
+  backgroundColor: "#181420"
+  artifactName: ${name}-${version}-store.${ext}
 nsis:
   # The upgrade key installs from before the rename have: by default it is
   # derived from appId, and a new key would install a second copy beside the

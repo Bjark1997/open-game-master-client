@@ -10,7 +10,10 @@ import { APP_ID, LEGACY_APP_ID, LEGACY_PACKAGE_NAME, PACKAGE_NAME } from "./app-
 // from the release zip, and a flatpak bundle is installed by the host's
 // flatpak. Where the app cannot write, the system's password prompt stands
 // in. Only a store install (snap, pacman) keeps the old "here is where to
-// get it" note.
+// get it" note. A Microsoft Store install asks nothing at all: the Store
+// updates it, and a GitHub release is days ahead of the Store's copy while
+// certification runs, so offering that release would point at an update the
+// player cannot get yet.
 //
 // electron-updater answers null instead of checking whenever it does not
 // recognise the install (on Linux that is anything but an AppImage), which
@@ -150,6 +153,7 @@ const INSTRUCTIONS: Record<InstallKind, string> = {
   dev: "",
   flatpak: "Download the latest .flatpak bundle from the releases page on GitHub.",
   snap: "Update with: snap refresh",
+  store: "Updates arrive through the Microsoft Store.",
   managed: "Update through your package manager.",
   portable: "Download the latest version from the releases page on GitHub.",
   mac: "Download the latest version from the releases page on GitHub.",
@@ -162,19 +166,26 @@ const INSTRUCTIONS: Record<InstallKind, string> = {
 // it builds (and nowhere else), so a tar.gz unpacked under /opt no longer
 // reads as one. Without it, /usr and /opt still mean a package manager owns
 // the files (the AUR package), which the app leaves to that manager;
-// /usr/local and everywhere else is a tar.gz unpack.
+// /usr/local and everywhere else is a tar.gz unpack. windowsStore is
+// Electron's process.windowsStore, true when the app runs from its MSIX
+// package; that install sits in a folder the app cannot write, so the NSIS
+// path would fail.
 export function detectInstallKind(
   env: NodeJS.ProcessEnv,
   execPath: string,
   platform: NodeJS.Platform,
   packaged: boolean,
   packageType = "",
+  windowsStore = false,
 ): InstallKind {
   if (!packaged) return "dev";
   if (env.APPIMAGE) return "appimage";
   if (env.FLATPAK_ID) return "flatpak";
   if (env.SNAP) return "snap";
-  if (platform === "win32") return env.PORTABLE_EXECUTABLE_DIR ? "portable" : "nsis";
+  if (platform === "win32") {
+    if (windowsStore) return "store";
+    return env.PORTABLE_EXECUTABLE_DIR ? "portable" : "nsis";
+  }
   if (platform === "darwin") return "mac";
   if (packageType) return "managed";
   if (execPath.startsWith("/usr/local/")) return "portable";
@@ -685,8 +696,9 @@ export class Updater {
   }
 
   async checkForUpdates(): Promise<UpdateStatus> {
-    // A dev run has no app-update.yml and nothing meaningful to compare.
-    if (this.kind === "dev") return this.statusOf(this.currentVersion, false);
+    // A dev run has no app-update.yml and nothing meaningful to compare; a
+    // Microsoft Store install is updated by the Store (header comment).
+    if (this.kind === "dev" || this.kind === "store") return this.statusOf(this.currentVersion, false);
     if (!this.canSelfUpdate()) return this.checkGitHub();
     const updater = await this.feed();
     try {
@@ -1126,7 +1138,7 @@ export class Updater {
   // asking again, and a page that loads later still finds it through
   // lastFound().
   checkOnStartup(pageReady: Promise<void> = Promise.resolve()): void {
-    if (this.startupChecked || this.kind === "dev") return;
+    if (this.startupChecked || this.kind === "dev" || this.kind === "store") return;
     this.startupChecked = true;
     void pageReady
       .then(() => new Promise<void>((resolve) => setTimeout(resolve, this.startupDelayMs)))

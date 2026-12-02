@@ -16,6 +16,11 @@
 //   keeps its shape on every screen. A full-screen bitmap set as a theme
 //   background was stretched to the window's proportions (wide and thin on
 //   a fold's inner screen) and leaked into every view without a background.
+// - build/appx: the Microsoft Store package's tiles (electron-builder.yml
+//   appx). The tiles are the d20 on the plate color, which the manifest's
+//   backgroundColor repeats; the unplated targetsize icons are the desktop
+//   icon itself, so the taskbar and Start show the same rounded plate as the
+//   installer build instead of the die on a square.
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,4 +106,18 @@ for (const [name, launcher] of densities) {
     await composed(size, size, 0.6, { r: 0, g: 0, b: 0, alpha: 0 }),
     path.relative(root, path.join(res, `drawable-${name}`, "splash_icon.png")),
   );
+}
+
+// Microsoft Store tiles, at the sizes the package manifest names.
+const tiles = [
+  ["StoreLogo.png", 50, 50, 0.8],
+  ["Square44x44Logo.png", 44, 44, 0.8],
+  ["Square150x150Logo.png", 150, 150, 0.66],
+  ["Wide310x150Logo.png", 310, 150, 0.66],
+];
+for (const [name, width, height, scale] of tiles) {
+  await write(await composed(width, height, scale, BG), `build/appx/${name}`);
+}
+for (const size of [16, 24, 32, 48, 256]) {
+  await write(sharp(await renderSvg(fullSvg, size)), `build/appx/Square44x44Logo.targetsize-${size}_altform-unplated.png`);
 }
