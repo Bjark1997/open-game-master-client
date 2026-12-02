@@ -10,7 +10,103 @@
     {
       "advisory": "GHSA-25mm-r35j-6hgm",
       "package": "tar",
-      "reason": "Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which pack and unpack this repo's own build files on the release machine; no app ships it and no player's input reaches it. The advisory is a hang in UnpackSync, published 2026-12-01, fixed only in tar 8.0.0, a new major none of those tools accepts yet. The server repository accepts the same advisory until the same date.",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-3wwj-8j6r-q339",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-4pf9-5fpx-xmr6",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-6wwr-g865-f46r",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-72fp-85cc-g945",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-7c32-79xj-j3jp",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-98v3-7xjr-fg83",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-ffhw-4r4q-5cwv",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-gvrf-jx37-rjv5",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-hqgx-p3r3-2cfg",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-jmj2-9c5q-vw73",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-mhqm-9wj8-w7r4",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-mpg7-vg3p-wc3m",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-ph3c-p786-j4rp",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-qv2w-fc3h-pm27",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-rgjp-p5j7-w36x",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
+      "expires": "2026-12-15"
+    },
+    {
+      "advisory": "GHSA-wpwg-r92p-fjjh",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date.",
       "expires": "2026-12-15"
     }
   ]
