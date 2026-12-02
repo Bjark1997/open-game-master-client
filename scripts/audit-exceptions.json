@@ -6,6 +6,12 @@
       "package": "picomatch",
       "reason": "Every picomatch in the desktop and mobile lockfiles is a development dependency (build and test tooling matching this repo's own glob patterns), so no app ships it and no player's input reaches it. No patched picomatch exists: the advisory covers every release up to 4.0.7, the newest. The server repository accepts the same advisory until the same date.",
       "expires": "2026-12-18"
+    },
+    {
+      "advisory": "GHSA-25mm-r35j-6hgm",
+      "package": "tar",
+      "reason": "Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which pack and unpack this repo's own build files on the release machine; no app ships it and no player's input reaches it. The advisory is a hang in UnpackSync, published 2026-12-01, fixed only in tar 8.0.0, a new major none of those tools accepts yet. The server repository accepts the same advisory until the same date.",
+      "expires": "2026-12-15"
     }
   ]
 }
