@@ -223,7 +223,7 @@ function main(): void {
       void flatpakCommand(flatpak.id, flatpak.system, deckLaunchArgs(process.argv)).then(([command, args]) => startFromHost(command, args));
     };
     const updater = new Updater(
-      detectInstallKind(process.env, process.execPath, process.platform, app.isPackaged, packageType),
+      detectInstallKind(process.env, process.execPath, process.platform, app.isPackaged, packageType, process.windowsStore === true),
       app.getVersion(),
       undefined,
       undefined,

@@ -4,6 +4,8 @@
 # identity, so Gatekeeper warns and auto-update stays off there), a flatpak
 # bundle, and the signed Android APK. The in-app updater reads latest.yml
 # (NSIS) and latest-linux.yml (AppImage) straight from the release assets.
+# The Windows job also packs the Microsoft Store package, which stays a
+# workflow artifact (microsoft-store-package) for upload to Partner Center.
 #
 # Run by hand on a branch (workflow_dispatch) it is a dry run: everything
 # builds and the Mac checks run, but nothing is uploaded to a release.
@@ -252,6 +254,22 @@ jobs:
           name: windows-installer
           path: release/*.exe
           retention-days: 3
+      # The Microsoft Store package, packed from the same unpacked app the
+      # installer holds (electron-builder.yml appx). It is kept with the run
+      # for upload to Partner Center and never published to the release:
+      # it is unsigned until the Store signs it, and Windows refuses an
+      # unsigned package anywhere else.
+      - name: Build the Microsoft Store package
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win appx --prepackaged release/win-unpacked --publish never
+      - name: Keep the Microsoft Store package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: microsoft-store-package
+          path: release/*.appx
+          if-no-files-found: error
+          retention-days: 30
       - name: The files this build publishes
         id: built
         if: startsWith(github.ref, 'refs/tags/v')

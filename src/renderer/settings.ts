@@ -144,14 +144,15 @@ let betaUpdates: boolean | null = null;
 
 function appSection(): HTMLElement {
   const version = state.appInfo?.version ? `Version ${state.appInfo.version}` : "";
+  // A store install has no update controls and no beta channel: the store
+  // brings every update (src/main/updater.ts).
+  const store = isAndroid ? "Google Play" : state.appInfo?.installKind === "store" ? "the Microsoft Store" : "";
   const { card, body } = section(
     "cpu",
     "This app",
-    isAndroid
-      ? `${version}${version ? ". " : ""}Updates arrive through Google Play.`
-      : version,
+    store ? `${version}${version ? ". " : ""}Updates arrive through ${store}.` : version,
   );
-  if (!isAndroid) {
+  if (!store) {
     const note = el("p", "settings-note", state.updateNote);
     body.append(note, updateControls(() => renderSettings()));
     const askChannel = window.odm.updateChannel;
