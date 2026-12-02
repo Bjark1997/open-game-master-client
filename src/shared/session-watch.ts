@@ -11,6 +11,9 @@
 // the Android web view, is ignored by the bridge that hears the news.
 
 export const SESSION_LOST_NOTICE = "Your session at this world ended. Sign in again.";
+// The world this device runs: the app signs its host back in itself, so
+// the host is never told to sign in (src/shared/own-world.ts).
+export const LOCAL_SESSION_LOST_NOTICE = "Your world signed you out. Open it again and the app signs you back in.";
 
 export interface SessionWatch {
   // One answer from the world: its path (pathname, query allowed), its

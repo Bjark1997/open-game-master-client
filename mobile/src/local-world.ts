@@ -31,6 +31,14 @@ import {
   type WorldRequest,
 } from "../../src/shared/world-transfer";
 import { keptSecret } from "../../src/shared/kept-secret";
+import {
+  enterOwnWorld,
+  WORLD_WAKING_SLOWLY,
+  type OwnSessionState,
+  type OwnWorldDeps,
+  type OwnWorldEntry,
+  type OwnWorldPatience,
+} from "../../src/shared/own-world";
 
 // The device-hosted world: the same server the desktop app bundles, run by a
 // Node runtime inside this app (see android/.../WorldRuntime.java) and
@@ -152,6 +160,14 @@ export interface LocalWorldDeps {
     input: { username: string; password: string; inviteCode: string; setupCode?: string },
   ): Promise<TokenGrant>;
   tokenIsValid(origin: string, token: string): Promise<boolean>;
+  // Tells a session the world refused from a world that did not answer;
+  // absent, tokenIsValid's no counts as a refusal.
+  sessionState?(origin: string, token: string): Promise<OwnSessionState>;
+  // How long a world slow to answer is waited for before the player is told
+  // so (src/shared/own-world.ts); tests shorten it.
+  patience?: OwnWorldPatience;
+  wait?(ms: number): Promise<void>;
+  now?(): number;
   patchAdminSettings(origin: string, token: string, patch: object): Promise<void>;
   getAdminSettings(origin: string, token: string): Promise<unknown>;
   // One of the world's admin routes that takes and answers JSON (the model
@@ -275,48 +291,55 @@ export function createLocalWorld(deps: LocalWorldDeps) {
     return profile;
   }
 
-  // A live token for the profile, renewing silently from the kept secret;
-  // null when the player must sign in (or does not exist yet).
-  async function liveToken(origin: string): Promise<LocalProfile | null> {
-    const profile = await deps.loadProfile();
-    if (!profile) return null;
-    if (tokenAlive(profile) && (await deps.tokenIsValid(origin, profile.token))) return profile;
-    if (profile.secret) {
-      try {
-        const grant = await deps.loginForToken(origin, profile.username, profile.secret);
-        return await adopt(grant, profile.secret);
-      } catch {
-        // Password changed inside the game, or the host reset their own
-        // account (issue 909). Nobody was shown the secret, so nothing they
-        // could type would open the world: the setup code sets a new one.
-        return recoverOwner(origin, profile);
-      }
-    }
-    return null;
+  // The owner's way into the world this phone runs, decided as the desktop
+  // decides it (src/shared/own-world.ts): the stored session, the kept
+  // secret, or the setup code, with patience for a world slow to answer.
+  // The setup code no longer needs the kept secret to be readable: a
+  // profile the secure store lost, or a password changed inside the game,
+  // is let back in the same way.
+  async function ownWorld(origin: string): Promise<OwnWorldDeps> {
+    const setupCode = (await deps.plugin.status().catch(() => null))?.setupCode ?? "";
+    const recover = deps.recoverOwner;
+    return {
+      token: async () => {
+        const profile = await deps.loadProfile();
+        return profile && tokenAlive(profile) ? profile.token : null;
+      },
+      sessionState: (token) =>
+        deps.sessionState
+          ? deps.sessionState(origin, token)
+          : deps.tokenIsValid(origin, token).then((valid) => (valid ? "ok" : "rejected")),
+      profile: async () => {
+        const profile = await deps.loadProfile();
+        return profile ? { username: profile.username, secret: profile.secret || null } : null;
+      },
+      login: (username, password) => deps.loginForToken(origin, username, password),
+      ...(recover && setupCode
+        ? { recover: (username: string, password: string) => recover(origin, { username, password, setupCode }) }
+        : {}),
+      awaitsOwner: () => awaitsOwner(origin),
+      hold: (username, secret) => deps.saveProfile({ username, secret, token: "", tokenExpiresAt: "" }),
+      adopt: async (grant, secret) => {
+        await adopt(grant, secret);
+      },
+      mintSecret: () => deps.randomSecret(),
+      ...(deps.wait ? { wait: deps.wait } : {}),
+      ...(deps.now ? { now: deps.now } : {}),
+    };
   }
 
-  // A new made-up password for the world's owner, kept before the world
-  // hears it so a lost answer still signs in next time. Only on a world
-  // that says it has its owner, and only when the native side hands over
-  // the setup code; null leaves the sign-in form.
-  // A world that answered with a refusal (an older one's 404, a lockout's
-  // 429) set nothing, so the profile kept before is put back: the sign-in
-  // that led here may have failed for a reason of its own, and its password
-  // may still be the account's. With no answer the new one stays kept.
-  async function recoverOwner(origin: string, previous: LocalProfile): Promise<LocalProfile | null> {
-    if (!deps.recoverOwner || (await awaitsOwner(origin)) !== false) return null;
-    const setupCode = (await deps.plugin.status().catch(() => null))?.setupCode ?? "";
-    if (!setupCode) return null;
-    const username = previous.username;
-    const secret = deps.randomSecret();
-    await deps.saveProfile({ username, secret, token: "", tokenExpiresAt: "" });
-    try {
-      const grant = await deps.recoverOwner(origin, { username, password: secret, setupCode });
-      return await adopt(grant, secret);
-    } catch (error) {
-      if (typeof (error as { status?: unknown })?.status === "number") await deps.saveProfile(previous);
-      return null;
-    }
+  async function enterOwn(origin: string, patience: OwnWorldPatience = deps.patience ?? {}): Promise<OwnWorldEntry> {
+    return enterOwnWorld(await ownWorld(origin), patience);
+  }
+
+  // A live token for the profile, renewed silently; null when the world
+  // has no owner yet, or did not let the profile in. The world is already
+  // up for the callers here, so it is given a short wait, not the long one.
+  async function liveToken(origin: string): Promise<LocalProfile | null> {
+    const entry = await enterOwn(origin, { ...deps.patience, patienceMs: Math.min(deps.patience?.patienceMs ?? 15_000, 15_000) });
+    if (entry.kind !== "session") return null;
+    const profile = await deps.loadProfile();
+    return profile ? { ...profile, token: entry.token } : null;
   }
 
   // Whether the running world still waits for its owner's account, as the
@@ -331,26 +354,49 @@ export function createLocalWorld(deps: LocalWorldDeps) {
 
   async function play(joinCode: string, path = ""): Promise<ConnectResult> {
     let origin: string;
-    let freshWorld: boolean;
     try {
-      freshWorld = (await deps.plugin.status()).firstRun;
       origin = await start();
     } catch (err) {
       return { ok: false, needsLogin: false, error: fail(err).error };
     }
-    const profile = await liveToken(origin);
-    if (!profile) {
-      // A world with no owner yet asks who is playing; one whose owner
-      // exists asks for the account behind it. The world says which; the
-      // database file and the kept profile decide only when it cannot.
-      if ((await awaitsOwner(origin)) ?? (freshWorld || !(await deps.loadProfile()))) {
-        return { ok: true, firstSetup: true, needsName: true };
-      }
-      return { ok: false, needsLogin: true, error: "Sign in to your world." };
+    // A world with no owner yet asks who is playing, as the world itself
+    // says. A world slow to say is waited for and then reported as slow: it
+    // used to be taken for a new one and asked for a name it would refuse,
+    // or met with a sign-in nobody could answer.
+    let entry: OwnWorldEntry;
+    try {
+      entry = await enterOwn(origin);
+    } catch (err) {
+      return { ok: false, needsLogin: false, error: fail(err).error };
     }
-    await settleWorldSettings(origin, profile.token);
-    await deps.open(origin, profile.token, joinCode, path);
+    if (entry.kind === "no-owner") return { ok: true, firstSetup: true, needsName: true };
+    if (entry.kind === "unreachable") return { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY };
+    if (entry.kind === "refused") return { ok: false, needsLogin: true, error: entry.reason };
+    await settleWorldSettings(origin, entry.token);
+    await deps.open(origin, entry.token, joinCode, path);
     return { ok: true };
+  }
+
+  // The native game screens' session for this world, checked with the world
+  // (renewed, or let back in with the setup code) rather than the stored
+  // token as it is: a token the world revoked opened screens that only sent
+  // the player home again.
+  async function session(): Promise<
+    { ok: true; origin: string; token: string } | { ok: false; needsLogin: boolean; error: string }
+  > {
+    try {
+      const origin = await start();
+      const entry = await enterOwn(origin);
+      if (entry.kind === "session") return { ok: true, origin, token: entry.token };
+      if (entry.kind === "refused") return { ok: false, needsLogin: true, error: entry.reason };
+      return {
+        ok: false,
+        needsLogin: false,
+        error: entry.kind === "unreachable" ? WORLD_WAKING_SLOWLY : "Your world has no owner yet.",
+      };
+    } catch (err) {
+      return { ok: false, needsLogin: false, error: fail(err).error };
+    }
   }
 
   // Empty password means "mint one for me": the profile then behaves like
@@ -538,16 +584,16 @@ export function createLocalWorld(deps: LocalWorldDeps) {
   async function ownerSession(): Promise<{ origin: string; request: WorldRequest }> {
     const fetchJson = deps.fetchJson;
     if (!fetchJson) throw new Error("This build cannot move worlds.");
-    const fresh = (await deps.plugin.status()).firstRun;
     const origin = await start();
-    let profile = await liveToken(origin);
-    if (!profile && ((await awaitsOwner(origin)) ?? (fresh || !(await deps.loadProfile())))) {
+    let entry = await enterOwn(origin);
+    if (entry.kind === "no-owner") {
       const made = await createAccount({ username: "player", password: "" });
       if (!made.ok) throw new Error(made.error);
-      profile = await liveToken(origin);
+      entry = await enterOwn(origin);
     }
-    if (!profile) throw new Error("Sign in to your world first, then try again.");
-    const token = profile.token;
+    if (entry.kind === "unreachable") throw new Error(WORLD_WAKING_SLOWLY);
+    if (entry.kind !== "session") throw new Error(entry.kind === "refused" ? entry.reason : "Your world has no owner yet.");
+    const token = entry.token;
     // A cookie left from another session would win over the bearer token.
     await deps.plantSession?.(origin, token);
     return {
@@ -676,6 +722,7 @@ export function createLocalWorld(deps: LocalWorldDeps) {
     status,
     start,
     play,
+    session,
     createAccount,
     login,
     configureAi,

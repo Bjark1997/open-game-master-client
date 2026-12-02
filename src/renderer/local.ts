@@ -19,9 +19,15 @@ export async function playLocal(btn: HTMLButtonElement | null, path = ""): Promi
   // The app's own screens once the world has a profile; the first run and
   // a lapsed sign-in go through the shell's own flow below.
   const native = await tryOpenNativeLocal(state.joinIntent?.code, path).catch(() => false);
-  if (native) {
+  if (native === true) {
     if (btn) btn.disabled = false;
     state.joinIntent = null;
+    return;
+  }
+  if (native) {
+    if (btn) btn.disabled = false;
+    if (native.failed.needsLogin) renderLocalAccount("login", native.failed.error);
+    else renderLocalTrouble(native.failed.error, path);
     return;
   }
   const result = await localPlayAt(state.joinIntent?.code, path);
@@ -41,12 +47,28 @@ export async function playLocal(btn: HTMLButtonElement | null, path = ""): Promi
     state.joinIntent = null;
     return;
   }
+  // Only a world that answered and refused even the app's setup code asks
+  // for a sign-in (src/shared/own-world.ts). A world that did not answer,
+  // or did not start, says so and offers another try: it used to drop the
+  // player on the home screen with the reason thrown away.
   if (result.needsLogin) {
-    renderLocalAccount("login");
+    renderLocalAccount("login", result.error);
   } else {
-    await refresh();
-    renderHome();
+    renderLocalTrouble(result.error, path);
   }
+}
+
+function renderLocalTrouble(message: string, path: string): void {
+  state.screenName = "local-trouble";
+  const again = button("primary", "Try again", (btn) => void playLocal(btn, path), "play");
+  again.classList.add("block");
+  show(
+    "narrow",
+    backLink("Home", () => void refresh().then(() => renderHome())),
+    intro("Your world did not open", ""),
+    formCard(el("p", "sub", message || "Your world did not start."), again),
+  );
+  again.focus();
 }
 
 export function openLocal(path: string): Promise<void> {
@@ -223,14 +245,14 @@ function shareOnlineButton(tunnel: TunnelStatus): HTMLButtonElement {
   );
 }
 
-export function renderLocalAccount(mode: "create" | "login"): void {
+export function renderLocalAccount(mode: "create" | "login", reason = ""): void {
   state.screenName = "local-account";
   const form = el("form");
   const [userLabel, userField] = input("Username", "text", mode === "login" ? state.local.username : "");
   userField.autocomplete = "username";
   const [passLabel, passField] = input("Password", "password");
   passField.autocomplete = mode === "login" ? "current-password" : "new-password";
-  const error = el("p", "error");
+  const error = el("p", "error", reason);
   const submit = button("primary", mode === "create" ? "Create" : "Sign in");
   submit.type = "submit";
   submit.classList.add("block");

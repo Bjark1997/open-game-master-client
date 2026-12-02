@@ -6,6 +6,7 @@ import {
   type LocalWorldDeps,
   type WorldStatus,
 } from "../src/local-world";
+import { OWN_WORLD_PATIENCE_MS, WORLD_WAKING_SLOWLY } from "../../src/shared/own-world";
 
 // The phone-hosted world's account flow, against a fake plugin and API.
 
@@ -15,8 +16,11 @@ function harness(overrides: {
   tokenValid?: boolean;
   loginFails?: boolean;
   registerFails?: boolean;
-  // What the world says of its owner (needsSetup); absent, it cannot say.
+  // What the world says of its owner (needsSetup); absent, it has one once
+  // an account registered or when it is not a first run.
   awaitsOwner?: boolean;
+  // A world that never answers (a slow start, a hung server).
+  silent?: boolean;
   // Whether the world offers /api/auth/recover-owner (absent: no such dep).
   recover?: "works" | "refused";
   adminSettings?: unknown;
@@ -39,6 +43,18 @@ function harness(overrides: {
   const opened: string[] = [];
   const patches: object[] = [];
   const posted: Array<{ path: string; body: object }> = [];
+  let registered = false;
+  let clock = 0;
+  const ownerExists = () =>
+    overrides.awaitsOwner !== undefined ? !overrides.awaitsOwner : registered || !world.firstRun;
+  const unanswered = () => new Error("Could not reach http://127.0.0.1:3210. Check the address and your connection.");
+  // The world's /api/auth/providers, as fetchJson asks it.
+  const providers = async (url: string) => {
+    if (overrides.silent) throw unanswered();
+    return url.endsWith("/api/auth/providers")
+      ? { status: 200, data: { needsSetup: !ownerExists() } }
+      : { status: 404, data: null };
+  };
   const deps: LocalWorldDeps = {
     plugin: {
       status: async () => ({ ...world }),
@@ -62,7 +78,8 @@ function harness(overrides: {
     },
     loginForToken: async (_origin, username, password) => {
       calls.push(`login:${username}:${password}`);
-      if (overrides.loginFails) throw new Error("Wrong username or password.");
+      if (overrides.silent) throw unanswered();
+      if (overrides.loginFails) throw Object.assign(new Error("Wrong username or password."), { status: 401 });
       return { token: "tok-relogin", expiresAt: "2030-01-01T00:00:00.000Z", username };
     },
     ...(overrides.recover === undefined
@@ -71,16 +88,26 @@ function harness(overrides: {
           recoverOwner: async (_origin: string, input: { username: string; password: string; setupCode: string }) => {
             calls.push(`recover:${input.username}:${input.password}:${input.setupCode}`);
             // An older world answers 404: the route never ran.
+            if (overrides.silent) throw unanswered();
             if (overrides.recover === "refused") throw Object.assign(new Error("Not found."), { status: 404 });
-            return { token: "tok-recovered", expiresAt: "2030-01-01T00:00:00.000Z", username: input.username };
+            // An empty name is the world's owner, as the server answers.
+            return { token: "tok-recovered", expiresAt: "2030-01-01T00:00:00.000Z", username: input.username || "kaleb" };
           },
         }),
     registerAccount: async (_origin, input) => {
       calls.push(`register:${input.username}:${input.password}`);
+      // The account is made; with registerFails only the answer is lost.
+      registered = true;
       if (overrides.registerFails) throw new Error("The world did not answer.");
       return { token: "tok-new", expiresAt: "2030-01-01T00:00:00.000Z", username: input.username };
     },
     tokenIsValid: async () => overrides.tokenValid ?? false,
+    sessionState: async () => (overrides.silent ? "unreachable" : overrides.tokenValid ? "ok" : "rejected"),
+    // Waiting for a slow world runs on a fake clock.
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+    },
     patchAdminSettings: async (_origin, _token, patch) => {
       patches.push(patch);
     },
@@ -94,16 +121,9 @@ function harness(overrides: {
     },
     emit: () => undefined,
     randomSecret: () => "minted-secret",
-    ...(overrides.awaitsOwner === undefined
-      ? {}
-      : {
-          fetchJson: async (url: string) =>
-            url.endsWith("/api/auth/providers")
-              ? { status: 200, data: { needsSetup: overrides.awaitsOwner } }
-              : { status: 404, data: null },
-        }),
+    fetchJson: providers,
   };
-  return { deps, calls, opened, patches, posted, profile: () => profile, world };
+  return { deps, calls, opened, patches, posted, profile: () => profile, world, providers, clock: () => clock };
 }
 
 test("a fresh world starts the server and asks for a name", async () => {
@@ -182,24 +202,31 @@ test("an expired token renews silently from the kept secret", async () => {
   assert.equal(h.opened.at(-1), "http://127.0.0.1:3210|tok-relogin|");
 });
 
-test("a dead token with no secret asks for a sign-in on an existing world", async () => {
+test("a dead token with no kept secret is let back in with the setup code, not a form", async () => {
+  // The secure store lost the secret, or the player chose a password once
+  // and forgot it: the phone is still the world's host.
   const h = harness({
-    world: { firstRun: false },
+    world: { firstRun: false, setupCode: "phone-setup-code" },
     profile: { username: "kaleb", secret: "", token: "old", tokenExpiresAt: "2000-01-01T00:00:00.000Z" },
+    recover: "works",
   });
-  const result = await createLocalWorld(h.deps).play("");
-  assert.deepEqual(result, { ok: false, needsLogin: true, error: "Sign in to your world." });
+  assert.deepEqual(await createLocalWorld(h.deps).play(""), { ok: true });
+  assert.ok(h.calls.includes("recover:kaleb:minted-secret:phone-setup-code"));
+  assert.equal(h.profile()?.secret, "minted-secret", "the next start signs in silently");
 });
 
-test("a rejected secret falls back to the sign-in form", async () => {
+test("a world that does not answer is waited for, then reported as slow: never a sign-in, never a name", async () => {
   const h = harness({
-    world: { firstRun: false },
-    profile: { username: "kaleb", secret: "stale", token: "", tokenExpiresAt: "" },
-    loginFails: true,
+    world: { firstRun: false, setupCode: "phone-setup-code" },
+    profile: { username: "kaleb", secret: "s3cret", token: "tok", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    recover: "works",
+    silent: true,
   });
   const result = await createLocalWorld(h.deps).play("");
-  assert.equal(result.ok, false);
-  assert.equal(!result.ok && result.needsLogin, true);
+  assert.deepEqual(result, { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY });
+  assert.ok(h.clock() >= OWN_WORLD_PATIENCE_MS, "it waited out its patience");
+  assert.deepEqual(h.profile(), { username: "kaleb", secret: "s3cret", token: "tok", tokenExpiresAt: "2030-01-01T00:00:00.000Z" });
+  assert.equal(h.calls.some((call) => call.startsWith("recover")), false, "nothing is replaced on a guess");
 });
 
 test("a world whose database exists but has no account yet asks who is playing, whatever profile is kept", async () => {
@@ -214,9 +241,11 @@ test("a world whose database exists but has no account yet asks who is playing, 
   assert.deepEqual(await createLocalWorld(h.deps).play(""), { ok: true, firstSetup: true, needsName: true });
 });
 
-test("a world with an owner and no kept profile asks for a sign-in, not a name it would refuse", async () => {
-  const h = harness({ world: { firstRun: false }, awaitsOwner: false });
-  assert.deepEqual(await createLocalWorld(h.deps).play(""), { ok: false, needsLogin: true, error: "Sign in to your world." });
+test("a world with an owner and no kept profile lets its owner in, and asks for no name it would refuse", async () => {
+  const h = harness({ world: { firstRun: false, setupCode: "phone-setup-code" }, awaitsOwner: false, recover: "works" });
+  assert.deepEqual(await createLocalWorld(h.deps).play(""), { ok: true });
+  assert.ok(h.calls.includes("recover::minted-secret:phone-setup-code"), "the world names its owner");
+  assert.equal(h.profile()?.username, "kaleb");
 });
 
 test("a made-up password is kept before the world hears it, so a lost answer still signs in next time", async () => {
@@ -418,6 +447,7 @@ function transferHarness(options: { checkError?: string; saved?: boolean; pickNa
     if (event.kind === "world-transfer") events.push(event.phase);
   };
   h.deps.fetchJson = async (url, init) => {
+    if (url.endsWith("/api/auth/providers")) return h.providers(url);
     assert.equal(url, "http://127.0.0.1:3210/api/admin/world");
     asked.push({ method: init.method ?? "GET", body: init.body, auth: init.headers?.authorization ?? "" });
     const body = init.body as { action?: string; name?: string } | undefined;
@@ -591,7 +621,7 @@ test("an owner whose made-up password stopped signing in is let back in with the
   assert.equal(h.opened.at(-1), "http://127.0.0.1:3210|tok-recovered|");
 });
 
-test("a world that refuses recovery, or a native side with no setup code, still asks for a sign-in", async () => {
+test("only a world that refuses recovery, or a native side with no setup code, is left for a sign-in", async () => {
   const refused = harness({
     world: { firstRun: false, setupCode: "phone-setup-code" },
     profile: { username: "kaleb", secret: "stale", token: "", tokenExpiresAt: "" },
@@ -599,7 +629,7 @@ test("a world that refuses recovery, or a native side with no setup code, still 
     awaitsOwner: false,
     recover: "refused",
   });
-  assert.deepEqual(await createLocalWorld(refused.deps).play(""), { ok: false, needsLogin: true, error: "Sign in to your world." });
+  assert.deepEqual(await createLocalWorld(refused.deps).play(""), { ok: false, needsLogin: true, error: "Not found." });
   // The world refused, so the password the app kept is kept: the sign-in
   // may have failed for a reason of its own (a lockout, a busy world).
   assert.equal(refused.profile()?.secret, "stale");
@@ -610,17 +640,33 @@ test("a world that refuses recovery, or a native side with no setup code, still 
     awaitsOwner: false,
     recover: "works",
   });
-  assert.deepEqual(await createLocalWorld(noCode.deps).play(""), { ok: false, needsLogin: true, error: "Sign in to your world." });
+  const noCodeResult = await createLocalWorld(noCode.deps).play("");
+  assert.equal(noCodeResult.ok, false);
+  assert.equal(!noCodeResult.ok && noCodeResult.needsLogin, true);
   assert.equal(noCode.calls.some((call) => call.startsWith("recover")), false);
 });
 
-test("a password the player chose is never replaced on the phone either", async () => {
+test("the native screens' session is checked with the world: a revoked token is renewed, not handed over", async () => {
+  // A password changed in the game, or an admin's reset, ended the stored
+  // session while the phone still holds it: handed over as it was, the
+  // screens only sent the player home again, on every press.
   const h = harness({
     world: { firstRun: false, setupCode: "phone-setup-code" },
-    profile: { username: "kaleb", secret: "", token: "old", tokenExpiresAt: "2000-01-01T00:00:00.000Z" },
-    awaitsOwner: false,
+    profile: { username: "kaleb", secret: "s3cret", token: "revoked", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    tokenValid: false,
     recover: "works",
   });
-  assert.deepEqual(await createLocalWorld(h.deps).play(""), { ok: false, needsLogin: true, error: "Sign in to your world." });
-  assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
+  const session = await createLocalWorld(h.deps).session();
+  assert.deepEqual(session, { ok: true, origin: "http://127.0.0.1:3210", token: "tok-relogin" });
+  assert.equal(h.profile()?.token, "tok-relogin");
+});
+
+test("a world that never answers gives the native screens no session, and says it is slow", async () => {
+  const h = harness({
+    world: { firstRun: false, setupCode: "phone-setup-code" },
+    profile: { username: "kaleb", secret: "s3cret", token: "tok", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    recover: "works",
+    silent: true,
+  });
+  assert.deepEqual(await createLocalWorld(h.deps).session(), { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY });
 });

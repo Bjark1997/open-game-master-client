@@ -238,7 +238,12 @@ async function loginForToken(
     method: "POST",
     body: { username, password },
   });
-  if (reply.status !== 200) throw new Error(errorText(reply, "Sign-in failed."));
+  // The status tells a refusal from a world that did not answer (http()
+  // throws with none), so the device world's entry waits out a slow world
+  // instead of taking it for a wrong password (src/shared/own-world.ts).
+  if (reply.status !== 200) {
+    throw Object.assign(new Error(errorText(reply, "Sign-in failed.")), { status: reply.status });
+  }
   const body = reply.data as { token: string; expiresAt: string; user: { username: string } };
   return { token: body.token, expiresAt: body.expiresAt, username: body.user.username };
 }
@@ -303,12 +308,18 @@ async function deleteAccount(
 // /api/auth/me answers 200 with a null user for a dead session, so the
 // body decides, not the status.
 async function tokenIsValid(origin: string, token: string): Promise<boolean> {
+  return (await sessionState(origin, token)) === "ok";
+}
+
+// "rejected" only when the world answered; a world that did not answer may
+// still know the session.
+async function sessionState(origin: string, token: string): Promise<"ok" | "rejected" | "unreachable"> {
   try {
     const reply = await http(origin, "/api/auth/me", { token });
     const body = reply.data as { user?: unknown } | null;
-    return reply.status === 200 && !!body?.user;
+    return reply.status === 200 && !!body?.user ? "ok" : "rejected";
   } catch {
-    return false;
+    return "unreachable";
   }
 }
 
@@ -771,6 +782,7 @@ const localWorld = createLocalWorld({
   recoverOwner,
   registerAccount,
   tokenIsValid,
+  sessionState,
   patchAdminSettings,
   getAdminSettings,
   postAdmin,
@@ -1846,6 +1858,7 @@ const bridge: OdmBridge = {
       return fail(err);
     }
   },
+  localSession: () => localWorld.session(),
   localCreateAccount: (input) =>
     localWorld.createAccount({
       username: String(input?.username ?? "").trim(),
