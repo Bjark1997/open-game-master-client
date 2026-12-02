@@ -9,10 +9,12 @@ import { APP_ID, LEGACY_APP_ID, LEGACY_PACKAGE_NAME, PACKAGE_NAME } from "./app-
 // password prompt, a tar.gz unpacks over itself, the Mac bundle is replaced
 // from the release zip, and a flatpak bundle is installed by the host's
 // flatpak. Where the app cannot write, the system's password prompt stands
-// in. Only a store install (snap, pacman) keeps the old "here is where to
-// get it" note. A Microsoft Store install asks nothing at all: the Store
-// updates it, and a GitHub release is days ahead of the Store's copy while
-// certification runs, so offering that release would point at an update the
+// in. A package manager's install (pacman) keeps the "here is where to get
+// it" note. A store install asks nothing at all: snapd refreshes a Snap
+// Store copy by itself and the Microsoft Store updates its own, and a GitHub
+// release is ahead of either store's copy while the store takes it in (hours
+// for the Snap Store's beta and its review, days for Microsoft's
+// certification), so offering that release would point at an update the
 // player cannot get yet.
 //
 // electron-updater answers null instead of checking whenever it does not
@@ -79,6 +81,8 @@ function apiFailure(res: Response, what: string): Error {
 class LookupError extends Error {}
 
 const SELF_UPDATE_KINDS: ReadonlySet<InstallKind> = new Set(["appimage", "nsis"]);
+// The installs a store updates: the Snap Store's and the Microsoft Store's.
+const STORE_KINDS: ReadonlySet<InstallKind> = new Set(["snap", "store"]);
 
 // Installs whose new build is one file on the release: the app fetches that
 // file and applies it, instead of sending the player to a web page to work
@@ -152,7 +156,7 @@ const INSTRUCTIONS: Record<InstallKind, string> = {
   nsis: "",
   dev: "",
   flatpak: "Download the latest .flatpak bundle from the releases page on GitHub.",
-  snap: "Update with: snap refresh",
+  snap: "Updates arrive through the Snap Store.",
   store: "Updates arrive through the Microsoft Store.",
   managed: "Update through your package manager.",
   portable: "Download the latest version from the releases page on GitHub.",
@@ -697,8 +701,8 @@ export class Updater {
 
   async checkForUpdates(): Promise<UpdateStatus> {
     // A dev run has no app-update.yml and nothing meaningful to compare; a
-    // Microsoft Store install is updated by the Store (header comment).
-    if (this.kind === "dev" || this.kind === "store") return this.statusOf(this.currentVersion, false);
+    // store install is updated by its store (header comment).
+    if (this.kind === "dev" || STORE_KINDS.has(this.kind)) return this.statusOf(this.currentVersion, false);
     if (!this.canSelfUpdate()) return this.checkGitHub();
     const updater = await this.feed();
     try {
@@ -1138,7 +1142,7 @@ export class Updater {
   // asking again, and a page that loads later still finds it through
   // lastFound().
   checkOnStartup(pageReady: Promise<void> = Promise.resolve()): void {
-    if (this.startupChecked || this.kind === "dev" || this.kind === "store") return;
+    if (this.startupChecked || this.kind === "dev" || STORE_KINDS.has(this.kind)) return;
     this.startupChecked = true;
     void pageReady
       .then(() => new Promise<void>((resolve) => setTimeout(resolve, this.startupDelayMs)))

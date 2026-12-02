@@ -52,6 +52,27 @@ linux:
   category: Game
   synopsis: Multiplayer TTRPG campaigns with an AI or human Game Master
   artifactName: ${name}-${version}-${arch}.${ext}
+# The Snap Store package, built and uploaded by its own job in release.yml
+# (not in linux.target, so dist:linux needs no snapcraft). That job names
+# the program open-game-master, the snap's registered name, since a snap is
+# named after its program. core24 with the gnome extension brings GTK and
+# NSS, built in LXD. The plugs are electron-builder's defaults, plus
+# network-bind for the world the app runs on this machine, joystick for
+# game pads, and browser-support with allow-sandbox so Chromium keeps its
+# own sandbox inside the snap's.
+snapcraft:
+  base: core24
+  core24:
+    grade: stable
+    summary: Multiplayer TTRPG campaigns with an AI or human Game Master
+    useLXD: true
+    plugs:
+      - default
+      - network-bind
+      - joystick
+      - browser-support:
+          interface: browser-support
+          allow-sandbox: true
 # The package from before the rename to Open Game Master was
 # open-dungeon-master-client, in /opt/Open Dungeon Master: this one replaces
 # it instead of installing beside it, and carries its program path as a link
