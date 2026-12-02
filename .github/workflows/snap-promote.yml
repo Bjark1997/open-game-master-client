@@ -1,0 +1,48 @@
+# A client release promoted to stable (`gh release edit vX.Y.Z
+# --prerelease=false --latest`, docs/releases.md in the server repository)
+# moves the snap revision its tag uploaded to the beta channel
+# (release.yml snap) to stable, so the Snap Store's stable channel carries
+# the build the GitHub release does. The revision is found by its version,
+# not by what beta holds now, since a newer beta may have landed since.
+#
+# GitHub sends no release event for changes the workflow token makes, so a
+# release published straight as stable by release.yml (PUBLISH_AS_BETA
+# unset) is moved by running this by hand with its tag.
+name: snap-promote
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose snap goes to stable (vX.Y.Z)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stable:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Release this version's snap revision to stable
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::warning::no SNAPCRAFT_STORE_CREDENTIALS secret; the snap was not moved to stable"
+            exit 0
+          fi
+          sudo snap install snapcraft --classic
+          version="${TAG#v}"
+          snapcraft revisions open-game-master > revisions.txt
+          cat revisions.txt
+          # Columns: Rev., Uploaded, Arches, Version, Channels.
+          revision=$(awk -v version="$version" 'NR > 1 && $4 == version { print $1; exit }' revisions.txt)
+          if [ -z "$revision" ]; then
+            echo "::error::no snap revision has version $version"
+            exit 1
+          fi
+          snapcraft release open-game-master "$revision" stable

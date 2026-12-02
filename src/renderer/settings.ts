@@ -146,7 +146,8 @@ function appSection(): HTMLElement {
   const version = state.appInfo?.version ? `Version ${state.appInfo.version}` : "";
   // A store install has no update controls and no beta channel: the store
   // brings every update (src/main/updater.ts).
-  const store = isAndroid ? "Google Play" : state.appInfo?.installKind === "store" ? "the Microsoft Store" : "";
+  const kind = state.appInfo?.installKind;
+  const store = isAndroid ? "Google Play" : kind === "store" ? "the Microsoft Store" : kind === "snap" ? "the Snap Store" : "";
   const { card, body } = section(
     "cpu",
     "This app",

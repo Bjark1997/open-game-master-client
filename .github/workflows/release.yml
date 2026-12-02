@@ -6,6 +6,8 @@
 # (NSIS) and latest-linux.yml (AppImage) straight from the release assets.
 # The Windows job also packs the Microsoft Store package, which stays a
 # workflow artifact (microsoft-store-package) for upload to Partner Center.
+# The snap job builds the Snap Store package and uploads a tag's to the
+# snap's beta channel; snap-promote.yml moves it to stable on promotion.
 #
 # Run by hand on a branch (workflow_dispatch) it is a dry run: everything
 # builds and the Mac checks run, but nothing is uploaded to a release.
@@ -389,6 +391,92 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: release/*.flatpak
+
+  # The Snap Store package (electron-builder.yml snapcraft). A tag uploads it
+  # to the snap's beta channel; promoting the GitHub release moves that same
+  # revision to stable (snap-promote.yml). The snap is never a release asset:
+  # its installs update from the store. A dry run builds it, installs it and
+  # opens it, and keeps it with the run.
+  snap:
+    needs: payload
+    runs-on: ubuntu-24.04
+    # Best effort, as the flatpak: a store or LXD hiccup should not block
+    # the release of everything else.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Lebbitheplow/open-game-master
+          path: open-game-master
+          ref: ${{ needs.payload.outputs.server_sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      # snapcraft builds core24 with the gnome extension inside LXD. Docker
+      # on the runner drops forwarded traffic, which cuts the LXD container
+      # off from the archive it installs from.
+      - name: Install snapcraft and LXD
+        run: |
+          sudo snap install snapcraft --classic
+          sudo snap install lxd 2>/dev/null || sudo snap refresh lxd
+          sudo lxd init --auto
+          sudo chmod a+rw /var/snap/lxd/common/lxd/unix.socket
+          sudo iptables -P FORWARD ACCEPT
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: server-payload
+      - name: Unpack the server payload and recreate the module aliases
+        run: |
+          mkdir -p vendor && tar -C vendor -xzf server-payload.tgz
+          node scripts/alias-server-modules.mjs
+      - name: The payload and these screens come from the same server commit
+        run: |
+          built=$(node -p "require('./vendor/server/odm-payload.json').commit")
+          here=$(git -C open-game-master rev-parse HEAD)
+          case "$here" in
+            "$built"*) echo "server $here" ;;
+            *) echo "::error::payload is server $built, screens are server $here"; exit 1 ;;
+          esac
+      - name: Stamp the broker key
+        env:
+          OGM_BROKER_KEY: ${{ secrets.OGM_BROKER_KEY }}
+          OGM_BROKER_KEY_REQUIRED: ${{ github.repository == 'Lebbitheplow/open-game-master-client' && startsWith(github.ref, 'refs/tags/v') }}
+        run: node scripts/stamp-build-key.mjs
+      # A snap is named after its program, and the registered name is
+      # open-game-master; the other Linux packages keep their program name.
+      - name: Build the snap
+        run: >
+          npm run build && node scripts/stage-desktop-payload.mjs &&
+          npx electron-builder --linux snap --publish never
+          -c.linux.executableName=open-game-master
+      - name: The installed snap opens and stays up
+        run: |
+          sudo snap install --dangerous release/*.snap
+          sudo snap connect open-game-master:network-bind || true
+          sudo apt-get install -y xvfb
+          xvfb-run -a node scripts/smoke-installed.mjs launch /snap/bin/open-game-master
+      - name: Keep the snap with the run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: snap-package
+          path: release/*.snap
+          if-no-files-found: error
+          retention-days: 30
+      # Needs SNAPCRAFT_STORE_CREDENTIALS, from `snapcraft export-login` by
+      # the snap's publisher. Without it a tag still builds and checks the
+      # snap, and says the upload was skipped.
+      - name: Upload the snap to the beta channel
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::warning::no SNAPCRAFT_STORE_CREDENTIALS secret; the snap was built but not uploaded"
+            exit 0
+          fi
+          snapcraft upload --release=beta release/*.snap
 
   android:
     # Runs after a desktop job so the draft release already exists for the

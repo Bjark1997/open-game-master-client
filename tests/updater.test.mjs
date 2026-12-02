@@ -88,23 +88,28 @@ test("windows splits on the portable marker, defaulting to nsis", () => {
   assert.equal(detectInstallKind({}, WIN_EXE, "win32", true), "nsis");
 });
 
-test("a Microsoft Store package is its own kind and asks GitHub nothing", async () => {
+test("a Microsoft Store package is its own kind", () => {
   assert.equal(detectInstallKind({}, WIN_EXE, "win32", true, "", true), "store");
   assert.equal(detectInstallKind({}, WIN_EXE, "win32", false, "", true), "dev");
-  let asked = false;
-  const updater = new Updater("store", "0.31.2", async () => {
-    asked = true;
-    return "0.32.0";
-  }, 0);
-  const status = await updater.checkForUpdates();
-  assert.equal(status.available, false);
-  assert.equal(status.canSelfUpdate, false);
-  assert.match(status.instruction, /Microsoft Store/);
-  updater.checkOnStartup();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(asked, false);
-  assert.equal(updater.progress().state, "idle");
 });
+
+for (const [kind, name] of [["store", /Microsoft Store/], ["snap", /Snap Store/]]) {
+  test(`a ${kind} install leaves its updates to its store and asks GitHub nothing`, async () => {
+    let asked = false;
+    const updater = new Updater(kind, "0.31.2", async () => {
+      asked = true;
+      return "0.32.0";
+    }, 0);
+    const status = await updater.checkForUpdates();
+    assert.equal(status.available, false);
+    assert.equal(status.canSelfUpdate, false);
+    assert.match(status.instruction, name);
+    updater.checkOnStartup();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(asked, false);
+    assert.equal(updater.progress().state, "idle");
+  });
+}
 
 test("macOS is its own kind regardless of path", () => {
   assert.equal(detectInstallKind({}, "/Applications/ODM.app/Contents/MacOS/ODM", "darwin", true), "mac");
