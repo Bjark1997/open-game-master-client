@@ -52,6 +52,12 @@ linux:
   category: Game
   synopsis: Multiplayer TTRPG campaigns with an AI or human Game Master
   artifactName: ${name}-${version}-${arch}.${ext}
+  # AppStream metadata (summary, description, the catalog screenshot). The
+  # app folder is the AppImage's root, so this lands at the
+  # usr/share/metainfo path that AppImageHub and software centers read.
+  extraFiles:
+    - from: build/linux/com.opengamemaster.client.metainfo.xml
+      to: usr/share/metainfo/com.opengamemaster.client.metainfo.xml
 # The package from before the rename to Open Game Master was
 # open-dungeon-master-client, in /opt/Open Dungeon Master: this one replaces
 # it instead of installing beside it, and carries its program path as a link
