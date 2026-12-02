@@ -458,16 +458,24 @@ jobs:
           path: release/*.snap
           if-no-files-found: error
           retention-days: 30
-      # On a failure the app's own output and the snap's connections say why.
+      # The app must still be running after 30 seconds; timeout then ends it
+      # (124). On an earlier exit its own output and the snap's connections
+      # say why. smoke-installed.mjs launch cannot stand in: it stops the
+      # snap launcher, which the app outlives, and then waits on it.
       - name: The installed snap opens and stays up
         run: |
           sudo snap install --dangerous release/*.snap
           snap connections open-game-master
           sudo apt-get install -y xvfb
-          if ! xvfb-run -a node scripts/smoke-installed.mjs launch /snap/bin/open-game-master; then
-            xvfb-run -a timeout 20 /snap/bin/open-game-master --enable-logging=stderr 2>&1 | tail -n 60 || true
+          status=0
+          xvfb-run -a timeout -k 10 30 /snap/bin/open-game-master --enable-logging=stderr > app.log 2>&1 || status=$?
+          if [ "$status" != 124 ]; then
+            tail -n 80 app.log
+            echo "::error::the snap exited within 30 seconds (status $status)"
             exit 1
           fi
+          echo "the snap started and stayed up"
+
       # Needs SNAPCRAFT_STORE_CREDENTIALS, from `snapcraft export-login` by
       # the snap's publisher. Without it a tag still builds and checks the
       # snap, and says the upload was skipped.
