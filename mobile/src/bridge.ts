@@ -163,6 +163,7 @@ function tokenAlive(server: StoredServer): boolean {
 interface HttpReply {
   status: number;
   data: unknown;
+  headers: Record<string, string>;
 }
 
 async function http(
@@ -182,7 +183,7 @@ async function http(
       connectTimeout: TIMEOUT_MS,
       readTimeout: init.timeoutMs ?? TIMEOUT_MS,
     });
-    return { status: response.status, data: response.data };
+    return { status: response.status, data: response.data, headers: response.headers };
   } catch {
     throw new Error(`Could not reach ${origin}. Check the address and your connection.`);
   }
@@ -242,7 +243,7 @@ async function loginForToken(
   // throws with none), so the device world's entry waits out a slow world
   // instead of taking it for a wrong password (src/shared/own-world.ts).
   if (reply.status !== 200) {
-    throw Object.assign(new Error(errorText(reply, "Sign-in failed.")), { status: reply.status });
+    throw Object.assign(new Error(errorText(reply, "Sign-in failed.")), { status: reply.status, retryAfter: Object.entries(reply.headers).find(([key]) => key.toLowerCase() === "retry-after")?.[1] });
   }
   const body = reply.data as { token: string; expiresAt: string; user: { username: string } };
   return { token: body.token, expiresAt: body.expiresAt, username: body.user.username };
@@ -259,7 +260,7 @@ async function recoverOwner(
   // The status tells the caller the world answered (and set nothing), as
   // against a lost answer (local-world.ts recoverOwner).
   if (reply.status !== 200) {
-    throw Object.assign(new Error(errorText(reply, "Could not get back into your world.")), { status: reply.status });
+    throw Object.assign(new Error(errorText(reply, "Could not get back into your world.")), { status: reply.status, retryAfter: Object.entries(reply.headers).find(([key]) => key.toLowerCase() === "retry-after")?.[1] });
   }
   const body = reply.data as { token: string; expiresAt: string; user: { username: string } };
   return { token: body.token, expiresAt: body.expiresAt, username: body.user.username };
@@ -317,7 +318,9 @@ async function sessionState(origin: string, token: string): Promise<"ok" | "reje
   try {
     const reply = await http(origin, "/api/auth/me", { token });
     const body = reply.data as { user?: unknown } | null;
-    return reply.status === 200 && !!body?.user ? "ok" : "rejected";
+    if (reply.status === 401 || reply.status === 403) return "rejected";
+    if (reply.status !== 200 || !body || !("user" in body)) return "unreachable";
+    return body.user ? "ok" : "rejected";
   } catch {
     return "unreachable";
   }
