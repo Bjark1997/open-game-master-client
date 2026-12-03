@@ -382,18 +382,19 @@ export function createLocalWorld(deps: LocalWorldDeps) {
   // token as it is: a token the world revoked opened screens that only sent
   // the player home again.
   async function session(): Promise<
-    { ok: true; origin: string; token: string } | { ok: false; needsLogin: boolean; error: string }
+    | { ok: true; origin: string; token: string }
+    | { ok: false; needsLogin: boolean; needsName?: boolean; error: string }
   > {
     try {
       const origin = await start();
       const entry = await enterOwn(origin);
       if (entry.kind === "session") return { ok: true, origin, token: entry.token };
       if (entry.kind === "refused") return { ok: false, needsLogin: true, error: entry.reason };
-      return {
-        ok: false,
-        needsLogin: false,
-        error: entry.kind === "unreachable" ? WORLD_WAKING_SLOWLY : "Your world has no owner yet.",
-      };
+      // A world with no owner yet (made anew while the profile stayed kept)
+      // sends the renderer to the name step; it used to end on a screen
+      // whose Try again met the same answer.
+      if (entry.kind === "no-owner") return { ok: false, needsLogin: false, needsName: true, error: "" };
+      return { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY };
     } catch (err) {
       return { ok: false, needsLogin: false, error: fail(err).error };
     }

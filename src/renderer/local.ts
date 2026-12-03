@@ -331,7 +331,7 @@ export function renderLocalName(): void {
       "Name your adventurer",
       "The name friends see at the table. Letters, digits, _ and - only.",
     ),
-    formCard(form, el("p", "hint center", "You can add a password later in the game's settings.")),
+    formCard(form),
   );
   nameField.focus();
 }

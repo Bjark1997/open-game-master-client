@@ -74,7 +74,7 @@ import {
   whoAmI,
   worldRequest,
 } from "./odm-api";
-import { enterLocalWorld, type LocalEntry, type LocalOwnerDeps } from "./local-owner";
+import { enterLocalWorld, nameOwner, type LocalEntry, type LocalOwnerDeps } from "./local-owner";
 import { WORLD_WAKING_SLOWLY } from "../shared/own-world";
 import { commitWorldImport, discardWorldTransfer, exportFileName, runWorldJob } from "../shared/world-transfer";
 import { LOCAL_SERVER_ID, type ServerStore, type StoredServer } from "./servers";
@@ -943,16 +943,21 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     mintSecret: () => randomBytes(24).toString("base64url"),
   });
 
+  // An empty password is the name step (src/renderer/local.ts
+  // renderLocalName): the app makes one up and keeps it, as it does for the
+  // owner it makes itself. A typed one is the player's and never kept.
   shellIpc.handle("local:create-account", async (_event, input: Record<string, unknown>) => {
     try {
       await local.start();
-      const grant = await registerAccount(local.origin, {
-        username: str(input?.username, 24),
-        password: str(input?.password, 100),
-        inviteCode: "",
-        setupCode: local.setupCode,
-      });
-      adoptLocalGrant(grant);
+      const username = str(input?.username, 24);
+      const password = str(input?.password, 100);
+      if (password) {
+        adoptLocalGrant(
+          await registerAccount(local.origin, { username, password, inviteCode: "", setupCode: local.setupCode }),
+        );
+      } else {
+        await nameOwner(localOwner(), username);
+      }
       await ensureLocalVoice();
       return { ok: true, status: localStatus() };
     } catch (err) {
@@ -1115,7 +1120,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
       await ensureLocalVoice();
       return entered.grant.token;
     }
-    throw new Error(entered.kind === "unreachable" ? WORLD_WAKING_SLOWLY : entered.reason);
+    throw new Error(entered.kind === "refused" ? entered.reason : WORLD_WAKING_SLOWLY);
   };
 
   // The native game screens' session for the device world. host:session
@@ -1125,7 +1130,10 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   shellIpc.handle("local:session", async () => {
     try {
       await local.start();
-      const entered = await enterLocalWorld(localOwner());
+      // A world with no owner yet (made anew, or its data cleared while a
+      // profile stayed kept) has the renderer ask the player's name.
+      const entered = await enterLocalWorld(localOwner(), undefined, { askName: true });
+      if (entered.kind === "needs-name") return { ok: false, needsLogin: false, needsName: true, error: "" };
       if (entered.kind === "unreachable") return { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY };
       if (entered.kind === "refused") return { ok: false, needsLogin: true, error: entered.reason };
       if (entered.kind === "created") await ensureLocalVoice();
@@ -1312,19 +1320,23 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     ]);
     void localAi.startComfy().catch(() => win.sendEvent({ kind: "local-ai-progress", status: localAi.status() }));
     // The stored session, a fresh one from the kept profile password or the
-    // setup code, or the owner's profile made now on a world that has none
-    // yet (src/shared/own-world.ts). A world slow to answer is waited for
+    // setup code, or, on a world with no owner yet, the player's name asked
+    // first (src/shared/own-world.ts). A world slow to answer is waited for
     // and then reported as slow, never met with a sign-in form.
     let entered: LocalEntry;
     try {
-      entered = await enterLocalWorld(localOwner());
+      entered = await enterLocalWorld(localOwner(), undefined, { askName: true });
     } catch (err) {
       return { ok: false, needsLogin: false, error: fail(err).error };
     }
+    if (entered.kind === "needs-name") {
+      // Do not attach yet: the renderer asks who is playing, makes the
+      // owner (local:create-account), offers the one-time AI choice, then
+      // calls back in to play.
+      return { ok: true, firstSetup: true, needsName: true };
+    }
     if (entered.kind === "created") {
       await ensureLocalVoice();
-      // Do not attach yet: the renderer offers the one-time AI choice
-      // first, then calls back in to play.
       return { ok: true, firstSetup: true };
     }
     if (entered.kind === "unreachable") {
