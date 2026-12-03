@@ -14,6 +14,7 @@
 //  - The hashed-id alias links become a JSON list, so nothing depends on
 //    what the packager or the installer makes of a symlink.
 //  - The art the shell carries beside its game bundle is left out.
+//  - sharp and its libvips builds go (UNUSED_MODULES below).
 //  - Build leftovers inside the rebuilt SQLite module go (object files,
 //    the SQLite sources, prebuilt downloads): only the binding and its
 //    JavaScript run.
@@ -25,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   dropLocalAssets,
+  pruneNamedModuleDirs,
   pruneServerPayload,
   readLocalAssetManifest,
   walk,
@@ -92,10 +94,14 @@ export function pruneSqliteBuild(dir) {
   return removed + 1;
 }
 
-// A native package built for one platform, by the suffix sharp gives its
-// per-platform packages (sharp-linux-x64, sharp-libvips-darwin-arm64,
-// sharp-linuxmusl-x64 and so on).
-const NATIVE_SUFFIX = /-(linux|linuxmusl|darwin|win32)-(x64|arm64|ia32|arm|s390x|ppc64)$/;
+// sharp reaches the payload only as Next's optional image optimizer, which
+// serves /_next/image for next/image, and no page of the server uses
+// next/image (its own picture work is @jsquash in a worker,
+// src/lib/image-variants.ts). It was 28 MB on Linux, libvips and a
+// WebAssembly build beside the native one, and 9 MB of WebAssembly on
+// Windows and the Mac. The phone's payload has always gone without it
+// (mobile/scripts/bundle-android-payload.mjs).
+export const UNUSED_MODULES = ["@img", "sharp"];
 
 // The OS/CPU pairs the release packages (.github/workflows/release.yml).
 export const DESKTOP_TARGETS = ["linux/x64", "win32/x64", "darwin/arm64", "darwin/x64"];
@@ -124,10 +130,9 @@ export function addEmbeddingBindings(vendorDir, installModules) {
 }
 
 // The payload is built once, on Linux, and packaged on every desktop
-// platform; the binaries built for another OS or CPU (or for musl) cannot
-// load where this package will run, so they stay out of it: sharp's
-// per-platform packages wherever a node_modules holds them, the embedding
-// runtime's bindings, and mediasoup's worker, a Linux x64 executable.
+// platform; the binaries built for another OS or CPU cannot load where this
+// package will run, so they stay out of it: the embedding runtime's
+// bindings, and mediasoup's worker, a Linux x64 executable.
 // Returns the payload-relative paths removed, sorted.
 export function pruneForeignBinaries(dir, platform, arch) {
   const removed = [];
@@ -135,14 +140,6 @@ export function pruneForeignBinaries(dir, platform, arch) {
     fs.rmSync(full, { recursive: true, force: true });
     removed.push(path.relative(dir, full).split(path.sep).join("/"));
   };
-  walk(dir, (full, entry) => {
-    if (!entry.isDirectory() || entry.name !== "@img" || path.basename(path.dirname(full)) !== "node_modules") return false;
-    for (const pkg of fs.readdirSync(full)) {
-      const match = NATIVE_SUFFIX.exec(pkg);
-      if (match && (match[1] !== platform || match[2] !== arch)) drop(path.join(full, pkg));
-    }
-    return true;
-  });
   const bindings = path.join(dir, "node_modules", "onnxruntime-node", "bin", "napi-v6");
   if (fs.existsSync(bindings)) {
     for (const os of fs.readdirSync(bindings)) {
@@ -193,6 +190,7 @@ export async function stageDesktopPayload({
   const report = {
     dropped: pruneServerPayload(outDir),
     sqlite: pruneSqliteBuild(outDir),
+    unused: pruneNamedModuleDirs(outDir, UNUSED_MODULES),
     foreign: pruneForeignBinaries(outDir, platform, arch),
     localAssets: dropLocalAssets(outDir, manifest),
     modules: renameModuleDirs(outDir, MODULES_DIR),
@@ -210,6 +208,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     outDir: path.join(repo, "vendor", "desktop"),
   });
   console.log(`Dropped from the payload: ${report.dropped.join(", ") || "nothing"}`);
+  console.log(`Unused packages left out: ${report.unused.join(", ") || "none"}`);
   console.log(`Binaries for other platforms left out: ${report.foreign.join(", ") || "none"}`);
   console.log(
     `Left out ${report.localAssets} art files the shell carries, ${report.sqlite} SQLite build entries; ` +
