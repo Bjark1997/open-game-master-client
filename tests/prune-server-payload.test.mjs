@@ -207,8 +207,12 @@ test("source maps, declarations, TypeScript sources, readmes and test folders le
     "node_modules/onnxruntime-common/LICENSE",
     "node_modules/onnxruntime-common/package.json",
     "node_modules/mediasoup/node/lib/test/a.test.js",
+    "node_modules/mediasoup/node/lib/test/test-Router.js",
     "node_modules/mediasoup/node/lib/index.js",
     "node_modules/mediasoup/test/b.js",
+    // A deeper folder called test that holds anything but tests may be code.
+    "node_modules/some-pkg/lib/tests/index.js",
+    "node_modules/some-pkg/lib/tests/a.test.js",
     "node_modules/@jsquash/jpeg/CHANGELOG.md",
     "node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm",
     // A package whose own name is on the dead-folder list keeps its code.
@@ -229,6 +233,7 @@ test("source maps, declarations, TypeScript sources, readmes and test folders le
       "node_modules/onnxruntime-common/lib/index.ts",
       "node_modules/onnxruntime-common/README.md",
       "node_modules/mediasoup/test",
+      "node_modules/mediasoup/node/lib/test",
       "node_modules/@jsquash/jpeg/CHANGELOG.md",
       ".next/server/app/page.js.map",
     ];
@@ -237,8 +242,9 @@ test("source maps, declarations, TypeScript sources, readmes and test folders le
       "node_modules/onnxruntime-common/dist/ort-common.js",
       "node_modules/onnxruntime-common/LICENSE",
       "node_modules/onnxruntime-common/package.json",
-      "node_modules/mediasoup/node/lib/test/a.test.js",
       "node_modules/mediasoup/node/lib/index.js",
+      "node_modules/some-pkg/lib/tests/index.js",
+      "node_modules/some-pkg/lib/tests/a.test.js",
       "node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm",
       "node_modules/docs/index.js",
       "node_modules/examples/index.js",

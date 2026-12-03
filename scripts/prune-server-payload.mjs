@@ -152,12 +152,25 @@ export function pruneAmbienceLibrary(dir) {
 const DEAD_FILE = /\.(map|d\.ts|d\.mts|d\.cts|ts|mts|cts|md|markdown|tsbuildinfo)$/i;
 const DEAD_DIR = new Set(["test", "tests", "__tests__", "docs", "example", "examples", ".github"]);
 
+// A test folder deeper in a package (mediasoup ships its compiled suite as
+// node/lib/test, 300 KB) could as well be code the package loads, so one
+// goes only when every file in it is named as a test.
+const TEST_DIR = new Set(["test", "tests", "__tests__"]);
+const TEST_FILE = /^test-.+\.[cm]?js$|\.(test|spec)\.[cm]?js$/;
+
+function holdsOnlyTests(dir) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  return entries.length > 0 && entries.every((entry) => entry.isFile() && TEST_FILE.test(entry.name));
+}
+
 export function pruneDeadFiles(dir) {
   let count = 0;
   const sweep = (root, underModules) =>
     walk(root, (full, entry) => {
       if (entry.isDirectory()) {
-        if (underModules && DEAD_DIR.has(entry.name) && path.basename(path.dirname(path.dirname(full))) === "node_modules") {
+        const atPackageRoot = path.basename(path.dirname(path.dirname(full))) === "node_modules";
+        const dead = atPackageRoot ? DEAD_DIR.has(entry.name) : TEST_DIR.has(entry.name) && holdsOnlyTests(full);
+        if (underModules && dead) {
           fs.rmSync(full, { recursive: true, force: true });
           count += 1;
           return true;
