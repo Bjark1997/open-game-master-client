@@ -13,6 +13,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly retryAfter?: string,
   ) {
     super(message);
   }
@@ -31,7 +32,7 @@ async function api(origin: string, pathname: string, init?: RequestInit, timeout
 
 async function errorFrom(res: Response, fallback: string): Promise<ApiError> {
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  return new ApiError(body?.error || fallback, res.status);
+  return new ApiError(body?.error || fallback, res.status, res.headers.get("retry-after") ?? undefined);
 }
 
 export async function probeServer(origin: string): Promise<ServerProbe> {
@@ -187,9 +188,9 @@ export async function sessionState(origin: string, token: string): Promise<Sessi
     });
     // /api/auth/me answers 200 with a null user for a dead session, so the
     // body decides, not the status.
-    if (!res.ok) return "rejected";
+    if (!res.ok) return res.status === 401 || res.status === 403 ? "rejected" : "unreachable";
     const body = (await res.json().catch(() => null)) as { user?: unknown } | null;
-    return body?.user ? "ok" : "rejected";
+    return body && "user" in body ? (body.user ? "ok" : "rejected") : "unreachable";
   } catch {
     return "unreachable";
   }
