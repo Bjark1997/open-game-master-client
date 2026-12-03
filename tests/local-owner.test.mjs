@@ -250,3 +250,49 @@ test("only a world that refuses even the setup code is left for a form, and the 
   assert.deepEqual(h.kept(), { username: "kaleb", secret: "old" });
   assert.equal(h.world.accounts.kaleb, "temporary");
 });
+
+test("rate limits and other refusals never trigger password recovery", async () => {
+  for (const status of [400, 403, 404, 429]) {
+    const h = harness({ profile: { username: "owner", secret: "kept" }, accounts: { owner: "kept" } });
+    h.deps.login = async () => { throw Object.assign(new Error("refused"), { status, retryAfter: "10" }); };
+    const result = await enterLocalWorld(h.deps, { patienceMs: 1000, retryMs: 100 });
+    assert.equal(result.kind, status === 429 ? "unreachable" : "refused");
+    assert.equal(h.world.accounts.owner, "kept");
+    assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
+    assert.equal(h.clock(), 0);
+  }
+});
+
+test("respects Retry-After before retrying a rate-limited login", async () => {
+  const h = harness({ profile: { username: "owner", secret: "kept" }, accounts: { owner: "kept" } });
+  const login = h.deps.login;
+  let first = true;
+  h.deps.login = async (...args) => {
+    if (first) { first = false; throw Object.assign(new Error("busy"), { status: 429, retryAfter: "5" }); }
+    return login(...args);
+  };
+  sessionLike(await enterLocalWorld(h.deps, { patienceMs: 10000, retryMs: 100 }));
+  assert.equal(h.clock(), 5000);
+  assert.equal(h.world.accounts.owner, "kept");
+  assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
+});
+
+test("a rate-limited recovery restores the previous password before retry", async () => {
+  const h = harness({ profile: { username: "owner", secret: "old" }, accounts: { owner: "changed" } });
+  const recover = h.deps.recover;
+  let first = true;
+  h.deps.recover = async (...args) => {
+    if (first) { first = false; throw Object.assign(new Error("busy"), { status: 429, retryAfter: "2" }); }
+    return recover(...args);
+  };
+  sessionLike(await enterLocalWorld(h.deps, { patienceMs: 5000, retryMs: 100 }));
+  assert.equal(h.clock(), 2000);
+  assert.equal(h.calls.filter((call) => call === "login:owner").length, 2);
+});
+
+test("Retry-After dates are parsed and invalid values ignored", async () => {
+  const { retryAfterMs } = await import("../dist/shared/own-world.js");
+  const now = Date.parse("2030-01-01T00:00:00Z");
+  assert.equal(retryAfterMs("Tue, 01 Jan 2030 00:00:05 GMT", now), 5000);
+  assert.equal(retryAfterMs("invalid", now), undefined);
+});
