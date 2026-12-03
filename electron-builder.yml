@@ -52,6 +52,12 @@ linux:
   category: Game
   synopsis: Multiplayer TTRPG campaigns with an AI or human Game Master
   artifactName: ${name}-${version}-${arch}.${ext}
+  # AppStream metadata (summary, description, the catalog screenshot). The
+  # app folder is the AppImage's root, so this lands at the
+  # usr/share/metainfo path that AppImageHub and software centers read.
+  extraFiles:
+    - from: build/linux/com.opengamemaster.client.metainfo.xml
+      to: usr/share/metainfo/com.opengamemaster.client.metainfo.xml
 # The Snap Store package, built and uploaded by its own job in release.yml
 # (not in linux.target, so dist:linux needs no snapcraft). That job names
 # the program open-game-master, the snap's registered name, since a snap is

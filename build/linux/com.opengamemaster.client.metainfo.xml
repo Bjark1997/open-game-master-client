@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for the Linux packages. electron-builder copies it into
+     the AppImage at usr/share/metainfo (linux.extraFiles); app catalogs such as
+     AppImageHub read the summary, description and screenshot from it. The
+     screenshot is a web address of a PNG that stays put, not a file shipped in
+     the package. -->
+<component type="desktop-application">
+  <id>com.opengamemaster.client</id>
+  <name>Open Game Master</name>
+  <summary>Tabletop role-playing campaigns with an AI or human game master</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="com.opengamemaster">
+    <name>Kaleb Lutterman</name>
+  </developer>
+  <description>
+    <p>
+      Play 5e (SRD 5.1) campaigns with an AI game master that runs on your own
+      computer with a local model, or with a cloud provider you choose. Rules,
+      dice and combat are handled by the game, not the model.
+    </p>
+    <p>
+      Fight on a battle map with a hand of action cards, keep a chronicle of
+      the story, see scene pictures and portraits, and play solo or invite
+      friends to your table. Your world lives on this computer, or connect to
+      any Open Game Master server.
+    </p>
+  </description>
+  <launchable type="desktop-id">open-game-master-client.desktop</launchable>
+  <url type="homepage">https://opengamemaster.com</url>
+  <url type="bugtracker">https://github.com/Lebbitheplow/open-game-master/issues</url>
+  <url type="vcs-browser">https://github.com/Lebbitheplow/open-game-master-client</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The table during combat: the chronicle, the battle map, your hand of cards and the party</caption>
+      <image>https://raw.githubusercontent.com/Lebbitheplow/open-game-master-client/main/build/linux/screenshots/table.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Game</category>
+    <category>RolePlaying</category>
+  </categories>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">moderate</content_attribute>
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+</component>
