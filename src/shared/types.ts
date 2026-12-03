@@ -165,8 +165,9 @@ export interface SavedAi {
 
 // firstSetup: the shell just auto-provisioned the local profile, so the
 // renderer should offer the one-time AI choice before entering the world.
-// needsName: a fresh phone world has no OS username to borrow, so the
-// renderer asks for one before the profile is created.
+// needsName: a world with no owner yet, on any device, asks the player's
+// name before the profile is created (the computer's account name is not
+// theirs: a Steam Deck's is "deck").
 export type ConnectResult =
   | { ok: true; firstSetup?: boolean; needsName?: boolean }
   | { ok: false; needsLogin: boolean; error: string };
@@ -663,8 +664,11 @@ export interface OdmBridge {
   // (src/shared/own-world.ts): the stored one checked, renewed, or let back
   // in with the setup code. The native screens open over this, never over
   // the stored token as it is.
+  // needsName: the world has no owner yet, so the renderer asks who is
+  // playing (local play) instead of opening anything.
   localSession?(): Promise<
-    { ok: true; origin: string; token: string } | { ok: false; needsLogin: boolean; error: string }
+    | { ok: true; origin: string; token: string }
+    | { ok: false; needsLogin: boolean; needsName?: boolean; error: string }
   >;
   localCreateAccount(input: {
     username: string;

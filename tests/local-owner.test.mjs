@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { enterLocalWorld } from "../dist/main/local-owner.js";
+import { enterLocalWorld, nameOwner } from "../dist/main/local-owner.js";
 
 // The device world's owner, against a fake store and world. `accounts` is
 // what the world holds (the first is its owner). `down` is how many more
@@ -106,6 +106,46 @@ test("a fresh world gets its owner made, with no form", async () => {
   assert.equal(entered.kind, "created");
   assert.equal(entered.grant.username, "kaleb");
   assert.deepEqual(Object.keys(h.world.accounts), ["kaleb"]);
+});
+
+// Entering from the home screen: the player is there, so a world with no
+// owner asks their name. Made under the computer's account name, every
+// Steam Deck host sat at the table as "deck".
+test("a fresh world entered by the player asks their name and makes nothing yet", async () => {
+  const h = harness();
+  assert.deepEqual(await enterLocalWorld(h.deps, undefined, { askName: true }), { kind: "needs-name" });
+  assert.deepEqual(h.world.accounts, {});
+  assert.equal(h.kept(), null);
+});
+
+test("a world made anew while a profile stayed kept asks the name again, not the old one", async () => {
+  const h = harness({ token: "tok-old-world", profile: { username: "deck", secret: "old-world" } });
+  assert.deepEqual(await enterLocalWorld(h.deps, undefined, { askName: true }), { kind: "needs-name" });
+  assert.deepEqual(h.world.accounts, {});
+});
+
+test("the name the player gives makes the owner, with a password the app keeps", async () => {
+  const h = harness();
+  const grant = await nameOwner(h.deps, "Brakka");
+  assert.equal(grant.username, "Brakka");
+  assert.equal(h.world.accounts.Brakka, h.kept().secret, "the app holds the owner's password");
+  h.calls.length = 0;
+  sessionLike(await enterLocalWorld(h.deps, undefined, { askName: true }));
+});
+
+test("a named owner whose answer was lost signs in next time, and the same name again reuses its password", async () => {
+  const h = harness({ registerFails: true });
+  await assert.rejects(nameOwner(h.deps, "Brakka"), /timed out/);
+  assert.equal(h.kept().username, "Brakka");
+  sessionLike(await enterLocalWorld(h.deps, undefined, { askName: true }));
+  assert.deepEqual(Object.keys(h.world.accounts), ["Brakka"]);
+  // A refused name (taken, or not allowed) leaves the next try a fresh password.
+  const again = harness({ profile: { username: "Brakka", secret: "held" } });
+  await nameOwner(again.deps, "Brakka");
+  assert.equal(again.world.accounts.Brakka, "held");
+  const other = harness({ profile: { username: "deck", secret: "held" } });
+  await nameOwner(other.deps, "Brakka");
+  assert.notEqual(other.world.accounts.Brakka, "held", "another name never inherits a kept password");
 });
 
 test("a world whose database exists but has no account yet makes its owner (the timed-out first start)", async () => {

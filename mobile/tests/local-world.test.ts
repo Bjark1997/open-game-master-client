@@ -670,3 +670,17 @@ test("a world that never answers gives the native screens no session, and says i
   });
   assert.deepEqual(await createLocalWorld(h.deps).session(), { ok: false, needsLogin: false, error: WORLD_WAKING_SLOWLY });
 });
+
+test("a world made anew while the profile stayed kept sends the native screens to the name step", async () => {
+  // The old world's live token and password no longer open anything, and the
+  // world says it has no owner: the renderer asks who is playing. This used
+  // to end on a screen whose Try again met the same answer.
+  const h = harness({
+    world: { firstRun: false, setupCode: "phone-setup-code" },
+    profile: { username: "kaleb", secret: "old-world", token: "tok-old", tokenExpiresAt: "2030-01-01T00:00:00.000Z" },
+    tokenValid: false,
+    loginFails: true,
+    awaitsOwner: true,
+  });
+  assert.deepEqual(await createLocalWorld(h.deps).session(), { ok: false, needsLogin: false, needsName: true, error: "" });
+});

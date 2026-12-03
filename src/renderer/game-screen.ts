@@ -350,6 +350,9 @@ export async function tryOpenNativeLocal(
   // the stored token unchecked, a session the world had revoked showed the
   // screens for a moment and sent the player home, on every press.
   const checked = window.odm.localSession ? await window.odm.localSession() : null;
+  // A world with no owner yet (made anew while a profile stayed kept) takes
+  // the other road, which asks the player's name.
+  if (checked && !checked.ok && checked.needsName) return false;
   if (checked && !checked.ok) return { failed: { needsLogin: checked.needsLogin, error: checked.error } };
   const landing = landingPath(joinCode ?? "", path);
   // Nowhere in particular: the world is awake, and its home is this one.
