@@ -189,6 +189,17 @@ export async function narrationSample(world: WorldAdmin): Promise<{ audio: strin
   return { error: text(answer?.error) || "The sample did not come back." };
 }
 
+// What Settings says when the sample arrived but play() refused it, or null
+// when a second press stopped it (AbortError), which is not a failure. A
+// refusal used to be dropped while the note said "That is how your tables
+// will hear the story" over silence (server issue 1194).
+export function sampleUnheard(error: unknown): string | null {
+  const name = error && typeof error === "object" && "name" in error ? String((error as { name: unknown }).name) : "";
+  if (name === "AbortError") return null;
+  if (name === "NotAllowedError") return "The sample arrived, but the app would not play sound yet. Click anywhere in the window, then try again.";
+  return "The sample arrived, but it could not be played here: this device cannot play the audio the speech server sent.";
+}
+
 // GET/POST /api/admin/ambience, read defensively.
 export function soundLibraryFrom(body: unknown): SoundLibraryStatus {
   const root = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;

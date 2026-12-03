@@ -12,6 +12,7 @@ import {
   narrationStatusFrom,
   narrationSummary,
   readNarration,
+  sampleUnheard,
   saveNarration,
   soundLibrary,
   soundLibraryComplete,
@@ -148,6 +149,14 @@ test("a sample comes back as audio, or as the sentence a table would see", async
   assert.deepEqual(await narrationSample(bad.world), { error: "The Kokoro speech server did not answer." });
   const odd = fakeWorld({ posts: { "/api/admin/tts-test": { ok: true, audio: "javascript:alert(1)" } } });
   assert.deepEqual(await narrationSample(odd.world), { error: "The sample did not come back." });
+});
+
+test("a sample that arrived but was not played says so (server issue 1194)", () => {
+  assert.match(sampleUnheard(new DOMException("rejected", "NotSupportedError")), /could not be played here/);
+  assert.match(sampleUnheard(new DOMException("no gesture", "NotAllowedError")), /would not play sound yet/);
+  assert.match(sampleUnheard(new Error("anything")), /could not be played here/);
+  // A second press pausing the first sample is not a failure.
+  assert.equal(sampleUnheard(new DOMException("interrupted", "AbortError")), null);
 });
 
 const EMPTY_LIBRARY = {
