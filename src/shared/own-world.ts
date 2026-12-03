@@ -90,14 +90,31 @@ export const WORLD_WAKING_SLOWLY =
 // mid-request) or no answer at all is a world that may yet say yes.
 export function worldRefused(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === "number" && status >= 400 && status < 500;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 429;
+}
+
+// Retry-After accepts either seconds or an HTTP date.
+export function retryAfterMs(value: string | undefined, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const ms = Number(trimmed) * 1000;
+    return Number.isFinite(ms) ? ms : undefined;
+  }
+  const date = Date.parse(trimmed);
+  return Number.isFinite(date) ? Math.max(0, date - now) : undefined;
 }
 
 function reasonOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Your world would not let this device back in.";
 }
 
-async function attempt(deps: OwnWorldDeps): Promise<OwnWorldEntry> {
+async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise<OwnWorldEntry> {
+  const noteRetry = (error: unknown) => {
+    const value = (error as { retryAfter?: string } | null)?.retryAfter;
+    const ms = retryAfterMs(value, (deps.now ?? Date.now)());
+    if (ms !== undefined) delay(ms);
+  };
   // Whether any step went unanswered: the world may be still waking, and
   // nothing should be replaced on a guess.
   let unanswered = false;
@@ -116,7 +133,12 @@ async function attempt(deps: OwnWorldDeps): Promise<OwnWorldEntry> {
       await deps.adopt(grant, kept.secret);
       return { kind: "session", token: grant.token };
     } catch (error) {
-      if (!worldRefused(error)) unanswered = true;
+      if (!worldRefused(error)) {
+        unanswered = true;
+        noteRetry(error);
+      } else if ((error as { status?: number }).status !== 401) {
+        return { kind: "refused", reason: reasonOf(error) };
+      }
     }
   }
 
@@ -138,7 +160,13 @@ async function attempt(deps: OwnWorldDeps): Promise<OwnWorldEntry> {
     await deps.adopt(grant, secret);
     return { kind: "session", token: grant.token };
   } catch (error) {
-    if (!worldRefused(error)) return { kind: "unreachable" };
+    if (!worldRefused(error)) {
+      noteRetry(error);
+      // A 429 did not run recovery; restore the known password. A lost
+      // answer may have changed it, so keep the new one in that case.
+      if ((error as { status?: number }).status === 429 && kept?.secret) await deps.hold(kept.username, kept.secret);
+      return { kind: "unreachable" };
+    }
     // The world set nothing, so the password kept before is put back: it
     // may still be the account's.
     if (kept?.secret) await deps.hold(kept.username, kept.secret);
@@ -154,8 +182,10 @@ export async function enterOwnWorld(deps: OwnWorldDeps, patience: OwnWorldPatien
   const deadline = now() + (patience.patienceMs ?? OWN_WORLD_PATIENCE_MS);
   const retryMs = patience.retryMs ?? OWN_WORLD_RETRY_MS;
   for (;;) {
-    const entry = await attempt(deps);
-    if (entry.kind !== "unreachable" || now() >= deadline) return entry;
-    await wait(retryMs);
+    let serverDelay = 0;
+    const entry = await attempt(deps, (ms) => { serverDelay = Math.max(serverDelay, ms); });
+    const pause = Math.max(retryMs, serverDelay);
+    if (entry.kind !== "unreachable" || now() >= deadline || pause > deadline - now()) return entry;
+    await wait(pause);
   }
 }
