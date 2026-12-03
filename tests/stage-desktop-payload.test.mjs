@@ -51,6 +51,8 @@ function fakeVendor(dir) {
     "node_modules/@img/sharp-linux-x64/lib/sharp.node": "x",
     "node_modules/@img/sharp-linuxmusl-x64/lib/sharp.node": "x",
     "node_modules/@img/colour/index.js": "x",
+    "node_modules/@img/sharp-wasm32/lib/sharp-wasm32.node.wasm": "x",
+    "node_modules/sharp/lib/index.js": "x",
     "node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1": "x",
     "node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so.1": "x",
     "node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.dylib": "x",
@@ -87,8 +89,6 @@ test("the payload is staged in the shape electron-builder packages whole", async
     assert.deepEqual(listFiles(outDir), [
       ".next/server/app/page.js",
       "LICENSE",
-      `${MODULES_DIR}/@img/colour/index.js`,
-      `${MODULES_DIR}/@img/sharp-linux-x64/lib/sharp.node`,
       `${MODULES_DIR}/@scope/pkg/package.json`,
       `${MODULES_DIR}/better-sqlite3-multiple-ciphers/LICENSE`,
       `${MODULES_DIR}/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node`,
@@ -96,7 +96,6 @@ test("the payload is staged in the shape electron-builder packages whole", async
       `${MODULES_DIR}/better-sqlite3-multiple-ciphers/package.json`,
       `${MODULES_DIR}/mediasoup/package.json`,
       `${MODULES_DIR}/mediasoup/worker/out/Release/mediasoup-worker`,
-      `${MODULES_DIR}/next/${MODULES_DIR}/@img/sharp-libvips-linux-x64/lib/libvips.so`,
       `${MODULES_DIR}/next/package.json`,
       `${MODULES_DIR}/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1`,
       ALIASES_FILE,
@@ -111,9 +110,8 @@ test("the payload is staged in the shape electron-builder packages whole", async
       "mediasoup-f2b066850faeed90": "mediasoup",
       "@scope/pkg-0123456789abcdef": "@scope/pkg",
     });
+    assert.deepEqual(report.unused, ["node_modules/@img", "node_modules/next/node_modules/@img", "node_modules/sharp"]);
     assert.deepEqual(report.foreign, [
-      "node_modules/@img/sharp-linuxmusl-x64",
-      "node_modules/next/node_modules/@img/sharp-libvips-linuxmusl-x64",
       "node_modules/onnxruntime-node/bin/napi-v6/darwin",
       "node_modules/onnxruntime-node/bin/napi-v6/linux/arm64",
     ]);
@@ -176,7 +174,7 @@ test("aliases are read off the links, scoped ones included", () => {
   }
 });
 
-test("a mac or windows package leaves every Linux binary behind", async () => {
+test("a mac or windows package leaves every Linux binary behind, and sharp's WebAssembly build", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "odm-stage-"));
   const vendorDir = path.join(dir, "server");
   const rendererDir = path.join(dir, "renderer");
@@ -185,16 +183,9 @@ test("a mac or windows package leaves every Linux binary behind", async () => {
   stage(rendererDir, { "game/public/manifest.json": "{}" });
   try {
     const report = await stageDesktopPayload({ vendorDir, rendererDir, outDir, platform: "darwin", arch: "arm64" });
-    assert.deepEqual(report.foreign, [
-      "node_modules/@img/sharp-linux-x64",
-      "node_modules/@img/sharp-linuxmusl-x64",
-      "node_modules/mediasoup/worker",
-      "node_modules/next/node_modules/@img/sharp-libvips-linux-x64",
-      "node_modules/next/node_modules/@img/sharp-libvips-linuxmusl-x64",
-      "node_modules/onnxruntime-node/bin/napi-v6/linux",
-    ]);
+    assert.deepEqual(report.foreign, ["node_modules/mediasoup/worker", "node_modules/onnxruntime-node/bin/napi-v6/linux"]);
     const left = listFiles(outDir);
-    assert.ok(left.includes(`${MODULES_DIR}/@img/colour/index.js`));
+    assert.ok(!left.some((file) => file.includes("@img/") || file.includes("/sharp/")));
     assert.ok(left.includes(`${MODULES_DIR}/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.dylib`));
     assert.ok(!left.some((file) => file.includes("linux")));
   } finally {
