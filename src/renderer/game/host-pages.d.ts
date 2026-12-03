@@ -58,17 +58,18 @@ declare module "@/lib/theme-mode" {
 // its root layout; the game root applies the device's choice here when the
 // screens load.
 declare module "@/lib/locale" {
-  // The interface's languages: English, French and Spanish. Against a
-  // server older than its Spanish interface the build still passes: a
-  // choice that server does not have is one its own screens never offer.
-  export type LocaleChoice = "auto" | "en" | "fr" | "es";
+  // The interface's languages: English, French, Spanish and German. Against
+  // a server older than its Spanish or German interface the build still
+  // passes: a choice that server does not have is one its own screens never
+  // offer.
+  export type LocaleChoice = "auto" | "en" | "fr" | "es" | "de";
   export function applyLocale(): void;
   export function readLocaleChoice(): LocaleChoice;
-  export function resolveLocale(choice: LocaleChoice): "en" | "fr" | "es";
+  export function resolveLocale(choice: LocaleChoice): "en" | "fr" | "es" | "de";
 }
 
 // The catalogs' loader (src/lib/i18n/catalog-loader.ts): each language's
 // catalog is its own chunk, fetched when the reader's language needs it.
 declare module "@/lib/i18n/catalog-loader" {
-  export function loadCatalog(locale: "en" | "fr" | "es"): Promise<void>;
+  export function loadCatalog(locale: "en" | "fr" | "es" | "de"): Promise<void>;
 }
