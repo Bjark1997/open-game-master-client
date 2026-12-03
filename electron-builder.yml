@@ -5,6 +5,10 @@ directories:
 files:
   - dist/**
   - package.json
+  # The updater's packages publish source maps beside their code (about a
+  # megabyte, js-yaml's three builds most of it). Nothing reads them in a
+  # packaged app, so they stay out of app.asar.
+  - "!**/*.map"
 extraResources:
   # vendor/desktop is vendor/server staged for packaging by
   # scripts/stage-desktop-payload.mjs (run after npm run build): module
