@@ -17,6 +17,7 @@ import {
   kokoroCommands,
   narrationInEffect,
   narrationSummary,
+  sampleUnheard,
   soundLibraryOffer,
   soundLibrarySummary,
 } from "../shared/world-media.js";
@@ -189,8 +190,19 @@ async function hearSample(): Promise<void> {
     return;
   }
   stopSample();
-  sample = audioFrom(result.audio);
-  void sample.audio.play().catch(() => undefined);
+  const playing = audioFrom(result.audio);
+  sample = playing;
+  try {
+    await playing.audio.play();
+  } catch (error) {
+    // Another press or leaving Settings replaced this sample: not ours to report.
+    if (sample !== playing) return;
+    const unheard = sampleUnheard(error);
+    stopSample();
+    if (unheard) setNote({ kind: "error", message: unheard });
+    return;
+  }
+  if (sample !== playing) return;
   setNote({ kind: "done", text: "That is how your tables will hear the story." });
 }
 
