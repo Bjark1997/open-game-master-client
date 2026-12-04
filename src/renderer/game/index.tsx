@@ -20,7 +20,7 @@ import { installLocalAssets, installRuntime, installThemeArt, uninstallRuntime }
 import { installAutoFocus } from "./autofocus.js";
 import { useSyncExternalStore } from "preact/compat";
 import { applyTheme, readThemeChoice, setThemePanelOpen } from "@/lib/theme-mode";
-import { applyLocale, readLocaleChoice, resolveLocale } from "@/lib/locale";
+import { applyLocale, readLocaleChoice, resolveLocale, writeLocaleChoice, type LocaleChoice } from "@/lib/locale";
 import { loadCatalog } from "@/lib/i18n/catalog-loader";
 
 installAutoFocus();
@@ -57,7 +57,14 @@ window.matchMedia?.("(prefers-color-scheme: light)").addEventListener("change", 
 // (the server's src/lib/locale.tsx). A server older than the French
 // interface has neither module, and the build names the missing one.
 applyLocale();
-void loadCatalog(resolveLocale(readLocaleChoice()));
+void loadCatalog(resolveLocale(readLocaleChoice())).then(applyLocale);
+
+async function setAppLocaleChoice(choice: LocaleChoice): Promise<void> {
+  writeLocaleChoice(choice);
+  // The launcher has no mounted useT() consumer to request this catalog.
+  await loadCatalog(resolveLocale(choice));
+  applyLocale();
+}
 
 type PageModule = { default: ComponentType<{ params: unknown; searchParams?: unknown }> };
 
@@ -379,8 +386,9 @@ declare global {
       mountDeviceSettings: typeof mountDeviceSettings;
       mountAppearance: typeof mountAppearance;
       prefetch: typeof prefetch;
+      setAppLocaleChoice: typeof setAppLocaleChoice;
     };
   }
 }
 
-window.odmGame = { mountGame, mountDeviceSettings, mountAppearance, prefetch };
+window.odmGame = { mountGame, mountDeviceSettings, mountAppearance, prefetch, setAppLocaleChoice };
