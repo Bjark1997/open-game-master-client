@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { ServerStore } from "../dist/main/servers.js";
 import { prepareRemoteConnection } from "../dist/main/remote-preparation.js";
+import { sessionState } from "../dist/main/odm-api.js";
 
 const future = new Date(Date.now() + 86_400_000).toISOString();
 const crypt = {
@@ -95,4 +96,26 @@ test("a stranger at the saved address never receives the stored session", async 
   assert.equal(result.ok, false);
   assert.equal(result.needsLogin, false);
   assert.equal(sessionCalls, 0);
+});
+
+// A tunnel's 502 is not a dead session: renewing against it failed too, and
+// a player of a device world was told to join again under a new name.
+test("a world answering 5xx to the session check is not online, not a dead seat", async (t) => {
+  const { store, entry, probe } = setup(t, "saved-secret");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => new Response("Bad gateway", { status: 502 });
+  let logins = 0;
+  const result = await prepareRemoteConnection(entry.id, {
+    store,
+    probe: async (origin) => probe(origin),
+    relocate: async (saved) => saved,
+    sessionState,
+    login: async () => { logins += 1; throw new Error("Sign-in failed."); },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.needsLogin, false);
+  assert.match(result.error, /not online/);
+  assert.equal(logins, 0);
+  assert.equal(store.token(entry.id), "saved-token");
 });

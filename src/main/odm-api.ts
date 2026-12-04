@@ -187,9 +187,9 @@ export async function sessionState(origin: string, token: string): Promise<Sessi
     });
     // /api/auth/me answers 200 with a null user for a dead session, so the
     // body decides, not the status.
-    if (!res.ok) return "rejected";
+    if (!res.ok) return res.status === 401 || res.status === 403 ? "rejected" : "unreachable";
     const body = (await res.json().catch(() => null)) as { user?: unknown } | null;
-    return body?.user ? "ok" : "rejected";
+    return body && "user" in body ? (body.user ? "ok" : "rejected") : "unreachable";
   } catch {
     return "unreachable";
   }
