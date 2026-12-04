@@ -251,24 +251,50 @@ test("only a world that refuses even the setup code is left for a form, and the 
   assert.equal(h.world.accounts.kaleb, "temporary");
 });
 
-test("rate limits and other refusals never trigger password recovery", async () => {
-  for (const status of [400, 403, 404, 429]) {
-    const h = harness({ profile: { username: "owner", secret: "kept" }, accounts: { owner: "kept" } });
-    h.deps.login = async () => { throw Object.assign(new Error("refused"), { status, retryAfter: "10" }); };
-    const result = await enterLocalWorld(h.deps, { patienceMs: 1000, retryMs: 100 });
-    assert.equal(result.kind, status === 429 ? "unreachable" : "refused");
-    assert.equal(h.world.accounts.owner, "kept");
-    assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
-    assert.equal(h.clock(), 0);
+// The world's sign-in answers 429 only after the owner's name failed its
+// password five times, and keeps it up for as long as 15 minutes; the
+// setup code lifts that lock (src/app/api/auth/recover-owner), so the host
+// is let in at once rather than told their world is slow to wake.
+test("a locked-out sign-in is let in by the setup code at once, not waited out", async () => {
+  for (const retryAfter of ["60", "240", "900"]) {
+    const h = harness({ profile: { username: "owner", secret: "stale" }, accounts: { owner: "kept" } });
+    const login = h.deps.login;
+    h.deps.login = async () => {
+      h.calls.push("login:owner");
+      throw Object.assign(new Error("Too many attempts."), { status: 429, retryAfter });
+    };
+    sessionLike(await enterLocalWorld(h.deps));
+    assert.equal(h.clock(), 0, `no wait for a ${retryAfter}s lock`);
+    assert.ok(h.calls.includes("recover:owner"));
+    assert.equal(h.world.accounts.owner, h.kept().secret);
+    h.deps.login = login;
   }
 });
 
-test("respects Retry-After before retrying a rate-limited login", async () => {
+// hold() keeps an empty name before a recovery that names the owner; when
+// that answer is lost the next start signs in with no name, and the world
+// answers 400. Recovery names the owner again.
+test("a profile held with no name is let back in by the setup code", async () => {
+  const h = harness({ profile: { username: "", secret: "minted-lost" }, accounts: { owner: "changed" } });
+  const login = h.deps.login;
+  h.deps.login = async (username, ...rest) => {
+    if (!username) {
+      h.calls.push("login:");
+      throw Object.assign(new Error("Invalid input."), { status: 400 });
+    }
+    return login(username, ...rest);
+  };
+  sessionLike(await enterLocalWorld(h.deps));
+  assert.ok(h.calls.includes("recover:"));
+  assert.equal(h.kept().username, "owner");
+});
+
+test("respects Retry-After from a busy world before signing in again", async () => {
   const h = harness({ profile: { username: "owner", secret: "kept" }, accounts: { owner: "kept" } });
   const login = h.deps.login;
   let first = true;
   h.deps.login = async (...args) => {
-    if (first) { first = false; throw Object.assign(new Error("busy"), { status: 429, retryAfter: "5" }); }
+    if (first) { first = false; throw Object.assign(new Error("busy"), { status: 503, retryAfter: "5" }); }
     return login(...args);
   };
   sessionLike(await enterLocalWorld(h.deps, { patienceMs: 10000, retryMs: 100 }));
@@ -277,22 +303,20 @@ test("respects Retry-After before retrying a rate-limited login", async () => {
   assert.equal(h.calls.some((call) => call.startsWith("recover")), false);
 });
 
-test("a rate-limited recovery restores the previous password before retry", async () => {
-  const h = harness({ profile: { username: "owner", secret: "old" }, accounts: { owner: "changed" } });
-  const recover = h.deps.recover;
-  let first = true;
-  h.deps.recover = async (...args) => {
-    if (first) { first = false; throw Object.assign(new Error("busy"), { status: 429, retryAfter: "2" }); }
-    return recover(...args);
-  };
-  sessionLike(await enterLocalWorld(h.deps, { patienceMs: 5000, retryMs: 100 }));
-  assert.equal(h.clock(), 2000);
-  assert.equal(h.calls.filter((call) => call === "login:owner").length, 2);
+test("a Retry-After past the deadline ends the wait at once instead of hanging app start", async () => {
+  const h = harness({ profile: { username: "owner", secret: "kept" }, accounts: { owner: "kept" } });
+  h.deps.login = async () => { throw Object.assign(new Error("busy"), { status: 503, retryAfter: "99999999999" }); };
+  assert.deepEqual(await enterLocalWorld(h.deps, { patienceMs: 5000, retryMs: 100 }), { kind: "unreachable" });
+  assert.equal(h.clock(), 0);
+  assert.equal(h.world.accounts.owner, "kept");
 });
 
 test("Retry-After dates are parsed and invalid values ignored", async () => {
   const { retryAfterMs } = await import("../dist/shared/own-world.js");
   const now = Date.parse("2030-01-01T00:00:00Z");
+  assert.equal(retryAfterMs("12", now), 12000);
   assert.equal(retryAfterMs("Tue, 01 Jan 2030 00:00:05 GMT", now), 5000);
+  assert.equal(retryAfterMs("Mon, 31 Dec 2029 23:59:00 GMT", now), 0);
   assert.equal(retryAfterMs("invalid", now), undefined);
+  assert.equal(retryAfterMs(undefined, now), undefined);
 });

@@ -88,12 +88,21 @@ export const WORLD_WAKING_SLOWLY =
 
 // A refusal the world gave: a 4xx. A 5xx (a busy password queue, a crash
 // mid-request) or no answer at all is a world that may yet say yes.
+//
+// A 429 is a refusal too, not a wait. /api/auth/token answers it only
+// once the owner's name has failed its password five times, for up to 15
+// minutes, and /api/auth/recover-owner has no throttle and lifts that lock
+// (recordPasswordSuccess): the setup code lets the host in at once, where
+// waiting out the lock told them their world was slow to wake. A 400 is
+// a refusal as well: a profile held with no name while a recovery's answer
+// was lost cannot sign in, and recovery is what names the owner again.
 export function worldRefused(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === "number" && status >= 400 && status < 500 && status !== 429;
+  return typeof status === "number" && status >= 400 && status < 500;
 }
 
-// Retry-After accepts either seconds or an HTTP date.
+// Retry-After accepts either seconds or an HTTP date. The busy password
+// queue (a 503) sends one.
 export function retryAfterMs(value: string | undefined, now = Date.now()): number | undefined {
   if (!value) return undefined;
   const trimmed = value.trim();
@@ -136,8 +145,6 @@ async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise
       if (!worldRefused(error)) {
         unanswered = true;
         noteRetry(error);
-      } else if ((error as { status?: number }).status !== 401) {
-        return { kind: "refused", reason: reasonOf(error) };
       }
     }
   }
@@ -162,9 +169,6 @@ async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise
   } catch (error) {
     if (!worldRefused(error)) {
       noteRetry(error);
-      // A 429 did not run recovery; restore the known password. A lost
-      // answer may have changed it, so keep the new one in that case.
-      if ((error as { status?: number }).status === 429 && kept?.secret) await deps.hold(kept.username, kept.secret);
       return { kind: "unreachable" };
     }
     // The world set nothing, so the password kept before is put back: it
