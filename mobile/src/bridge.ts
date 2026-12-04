@@ -1347,24 +1347,6 @@ async function onWebviewUrl(url: string): Promise<void> {
   }
 }
 
-// Whether a saved session still opens a world: "ok", "rejected" (the host
-// answered and does not know it) or "unreachable" (nothing answered). The
-// two failures are different news: a rejected session wants a sign-in, an
-// unreachable host wants the player told it is not online.
-async function sessionStateAt(
-  origin: string,
-  token: string,
-): Promise<"ok" | "rejected" | "unreachable"> {
-  try {
-    const reply = await http(origin, "/api/auth/me", { token });
-    if (reply.status !== 200) return "rejected";
-    const body = reply.data as { user?: unknown } | null;
-    return body?.user ? "ok" : "rejected";
-  } catch {
-    return "unreachable";
-  }
-}
-
 async function connectById(id: string, joinCode: string, path = ""): Promise<ConnectResult> {
   const servers = await loadServers();
   const server = servers.find((entry) => entry.id === id);
@@ -1395,7 +1377,11 @@ async function connectById(id: string, joinCode: string, path = ""): Promise<Con
   if (probe.instanceId && server.instanceId !== probe.instanceId) {
     server.instanceId = probe.instanceId;
   }
-  let session = tokenAlive(server) ? await sessionStateAt(server.origin, server.token) : "rejected";
+  // sessionState, as the desktop's prepareRemoteConnection asks it: a
+  // tunnel's 502 or a busy world is "not online", where reading it as a
+  // dead session renewed nothing and sent a player of a device world to
+  // join again under a new name.
+  let session = tokenAlive(server) ? await sessionState(server.origin, server.token) : "rejected";
   if (session === "unreachable") return notOnline();
   if (session === "rejected") {
     // An account the app made up a password for (joined by room code) must
