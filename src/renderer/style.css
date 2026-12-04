@@ -668,3 +668,38 @@ html[data-theme="light"] .screen.title {
   --theme-night-amber-100: var(--shell-night-amber-100);
   --theme-night-amber-50: var(--shell-night-amber-50);
 }
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: clamp(0.35rem, 1.4vw, 0.75rem);
+}
+
+.app-language {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  min-height: 36px;
+  min-width: 44px;
+  padding-inline: 0.36rem;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: 0.5rem;
+  color: var(--gold-400);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.app-language svg { width: 15px; height: 15px; flex: none; }
+.app-language:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.app-language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
