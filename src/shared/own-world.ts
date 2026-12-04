@@ -88,42 +88,16 @@ export const WORLD_WAKING_SLOWLY =
 
 // A refusal the world gave: a 4xx. A 5xx (a busy password queue, a crash
 // mid-request) or no answer at all is a world that may yet say yes.
-//
-// A 429 is a refusal too, not a wait. /api/auth/token answers it only
-// once the owner's name has failed its password five times, for up to 15
-// minutes, and /api/auth/recover-owner has no throttle and lifts that lock
-// (recordPasswordSuccess): the setup code lets the host in at once, where
-// waiting out the lock told them their world was slow to wake. A 400 is
-// a refusal as well: a profile held with no name while a recovery's answer
-// was lost cannot sign in, and recovery is what names the owner again.
 export function worldRefused(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status;
   return typeof status === "number" && status >= 400 && status < 500;
-}
-
-// Retry-After accepts either seconds or an HTTP date. The busy password
-// queue (a 503) sends one.
-export function retryAfterMs(value: string | undefined, now = Date.now()): number | undefined {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  if (/^\d+$/.test(trimmed)) {
-    const ms = Number(trimmed) * 1000;
-    return Number.isFinite(ms) ? ms : undefined;
-  }
-  const date = Date.parse(trimmed);
-  return Number.isFinite(date) ? Math.max(0, date - now) : undefined;
 }
 
 function reasonOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Your world would not let this device back in.";
 }
 
-async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise<OwnWorldEntry> {
-  const noteRetry = (error: unknown) => {
-    const value = (error as { retryAfter?: string } | null)?.retryAfter;
-    const ms = retryAfterMs(value, (deps.now ?? Date.now)());
-    if (ms !== undefined) delay(ms);
-  };
+async function attempt(deps: OwnWorldDeps): Promise<OwnWorldEntry> {
   // Whether any step went unanswered: the world may be still waking, and
   // nothing should be replaced on a guess.
   let unanswered = false;
@@ -142,10 +116,7 @@ async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise
       await deps.adopt(grant, kept.secret);
       return { kind: "session", token: grant.token };
     } catch (error) {
-      if (!worldRefused(error)) {
-        unanswered = true;
-        noteRetry(error);
-      }
+      if (!worldRefused(error)) unanswered = true;
     }
   }
 
@@ -167,10 +138,7 @@ async function attempt(deps: OwnWorldDeps, delay: (ms: number) => void): Promise
     await deps.adopt(grant, secret);
     return { kind: "session", token: grant.token };
   } catch (error) {
-    if (!worldRefused(error)) {
-      noteRetry(error);
-      return { kind: "unreachable" };
-    }
+    if (!worldRefused(error)) return { kind: "unreachable" };
     // The world set nothing, so the password kept before is put back: it
     // may still be the account's.
     if (kept?.secret) await deps.hold(kept.username, kept.secret);
@@ -186,10 +154,8 @@ export async function enterOwnWorld(deps: OwnWorldDeps, patience: OwnWorldPatien
   const deadline = now() + (patience.patienceMs ?? OWN_WORLD_PATIENCE_MS);
   const retryMs = patience.retryMs ?? OWN_WORLD_RETRY_MS;
   for (;;) {
-    let serverDelay = 0;
-    const entry = await attempt(deps, (ms) => { serverDelay = Math.max(serverDelay, ms); });
-    const pause = Math.max(retryMs, serverDelay);
-    if (entry.kind !== "unreachable" || now() >= deadline || pause > deadline - now()) return entry;
-    await wait(pause);
+    const entry = await attempt(deps);
+    if (entry.kind !== "unreachable" || now() >= deadline) return entry;
+    await wait(retryMs);
   }
 }

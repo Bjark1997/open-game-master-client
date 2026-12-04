@@ -163,7 +163,6 @@ function tokenAlive(server: StoredServer): boolean {
 interface HttpReply {
   status: number;
   data: unknown;
-  headers: Record<string, string>;
 }
 
 async function http(
@@ -183,7 +182,7 @@ async function http(
       connectTimeout: TIMEOUT_MS,
       readTimeout: init.timeoutMs ?? TIMEOUT_MS,
     });
-    return { status: response.status, data: response.data, headers: response.headers };
+    return { status: response.status, data: response.data };
   } catch {
     throw new Error(`Could not reach ${origin}. Check the address and your connection.`);
   }
@@ -243,7 +242,7 @@ async function loginForToken(
   // throws with none), so the device world's entry waits out a slow world
   // instead of taking it for a wrong password (src/shared/own-world.ts).
   if (reply.status !== 200) {
-    throw Object.assign(new Error(errorText(reply, "Sign-in failed.")), { status: reply.status, retryAfter: Object.entries(reply.headers).find(([key]) => key.toLowerCase() === "retry-after")?.[1] });
+    throw Object.assign(new Error(errorText(reply, "Sign-in failed.")), { status: reply.status });
   }
   const body = reply.data as { token: string; expiresAt: string; user: { username: string } };
   return { token: body.token, expiresAt: body.expiresAt, username: body.user.username };
@@ -260,7 +259,7 @@ async function recoverOwner(
   // The status tells the caller the world answered (and set nothing), as
   // against a lost answer (local-world.ts recoverOwner).
   if (reply.status !== 200) {
-    throw Object.assign(new Error(errorText(reply, "Could not get back into your world.")), { status: reply.status, retryAfter: Object.entries(reply.headers).find(([key]) => key.toLowerCase() === "retry-after")?.[1] });
+    throw Object.assign(new Error(errorText(reply, "Could not get back into your world.")), { status: reply.status });
   }
   const body = reply.data as { token: string; expiresAt: string; user: { username: string } };
   return { token: body.token, expiresAt: body.expiresAt, username: body.user.username };

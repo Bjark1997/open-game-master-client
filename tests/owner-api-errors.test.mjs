@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginForToken, sessionState } from "../dist/main/odm-api.js";
+import { sessionState } from "../dist/main/odm-api.js";
 
 test("session failures distinguish invalid credentials from temporary and malformed responses", async () => {
   const original = globalThis.fetch;
   try {
-    for (const [status, body, expected] of [[401, {}, "rejected"], [429, {}, "unreachable"], [500, {}, "unreachable"], [200, {}, "unreachable"], [200, { user: null }, "rejected"]]) {
+    for (const [status, body, expected] of [[401, {}, "rejected"], [403, {}, "rejected"], [429, {}, "unreachable"], [500, {}, "unreachable"], [502, {}, "unreachable"], [200, {}, "unreachable"], [200, { user: null }, "rejected"], [200, { user: { id: 1 } }, "ok"]]) {
       globalThis.fetch = async () => new Response(JSON.stringify(body), { status });
       assert.equal(await sessionState("http://localhost", "token"), expected);
     }
   } finally { globalThis.fetch = original; }
 });
 
-test("login exposes Retry-After to the owner entry flow", async () => {
+test("a lost answer from /api/auth/me reads as unreachable", async () => {
   const original = globalThis.fetch;
   try {
-    globalThis.fetch = async () => new Response('{}', { status: 429, headers: { "Retry-After": "12" } });
-    await assert.rejects(loginForToken("http://localhost", "owner", "password"), (error) => error.status === 429 && error.retryAfter === "12");
+    globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
+    assert.equal(await sessionState("http://localhost", "token"), "unreachable");
   } finally { globalThis.fetch = original; }
 });

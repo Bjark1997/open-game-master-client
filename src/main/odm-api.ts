@@ -13,7 +13,6 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
-    readonly retryAfter?: string,
   ) {
     super(message);
   }
@@ -32,7 +31,7 @@ async function api(origin: string, pathname: string, init?: RequestInit, timeout
 
 async function errorFrom(res: Response, fallback: string): Promise<ApiError> {
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  return new ApiError(body?.error || fallback, res.status, res.headers.get("retry-after") ?? undefined);
+  return new ApiError(body?.error || fallback, res.status);
 }
 
 export async function probeServer(origin: string): Promise<ServerProbe> {
