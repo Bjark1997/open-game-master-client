@@ -187,8 +187,12 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   };
 
   const localHasAccount = (): boolean => store.token(LOCAL_SERVER_ID) !== null;
-  const localStatus = (): LocalStatus =>
-    local.status(localHasAccount(), store.get(LOCAL_SERVER_ID)?.username ?? "");
+  let localRole: { token: string; isAdmin: boolean } | undefined;
+  const localStatus = (): LocalStatus => {
+    const status = local.status(localHasAccount(), store.get(LOCAL_SERVER_ID)?.username ?? "");
+    if (localRole && store.token(LOCAL_SERVER_ID) === localRole.token) status.isAdmin = localRole.isAdmin;
+    return status;
+  };
 
   // The "Switch server" entry the game's account menu shows inside the app
   // (src/preload/game.ts): drop the world's view and land on the server list.
@@ -897,6 +901,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   });
 
   const adoptLocalGrant = (grant: TokenGrant, secret?: string, typedPassword?: string): void => {
+    localRole = { token: grant.token, isAdmin: grant.isAdmin };
     store.upsert({
       id: LOCAL_SERVER_ID,
       origin: "local",
@@ -1140,6 +1145,30 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
       return { ok: true, origin: local.origin, token: entered.kind === "created" ? entered.grant.token : entered.token };
     } catch (err) {
       return { ok: false, needsLogin: false, error: fail(err).error };
+    }
+  });
+
+  // The profile shortcut is for the local server only. This is not
+  // local:play: it does not start the story AI, ComfyUI or a new campaign.
+  // Ask the server for the live role before handing the session to /admin.
+  shellIpc.handle("local:admin-session", async () => {
+    try {
+      if (!localHasAccount()) return { ok: false, error: "Set up your local account first." };
+      await local.start();
+      const entered = await enterLocalWorld(localOwner(), undefined, { askName: true });
+      if (entered.kind === "needs-name") return { ok: false, error: "Set up your local account first." };
+      if (entered.kind === "unreachable") return { ok: false, error: WORLD_WAKING_SLOWLY };
+      if (entered.kind === "refused") return { ok: false, error: entered.reason };
+      const token = entered.kind === "created" ? entered.grant.token : entered.token;
+      const { isAdmin } = await whoAmI(local.origin, token);
+      localRole = { token, isAdmin };
+      if (!isAdmin) {
+        win.sendEvent({ kind: "local-status", status: localStatus() });
+        return { ok: false, error: "Only local server admins can open these settings." };
+      }
+      return { ok: true, origin: local.origin, token, status: localStatus() };
+    } catch (err) {
+      return fail(err);
     }
   });
 
