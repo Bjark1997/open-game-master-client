@@ -83,13 +83,11 @@ function goHome(): void {
   void refresh().then(() => renderHome());
 }
 
-// The frame's constant row, the same one the title screen wears: the
-// closed book and the spaced-caps wordmark on the left; on the right the
-// instruments, Home (off the home screen), the user guide, Settings, and
-// the medallion that opens the menu (the device profile, the hosts, the
-// invites), so no screen is ever more than one tap from any of them.
+// Beside the brand, the language picker: a door to the reader's interface
+// language (the same choice as the in-game Settings), there before any
+// world is open, the globe findable by someone who cannot read the screen.
 function languageControl(): HTMLElement {
-  const wrap = el("label", "app-language");
+  const wrap = el("label", "icon-btn app-language");
   const select = localizeShellLabel(el("select"), "Language");
   for (const [value, name] of APP_LANGUAGES) {
     const option = el("option", "", value === "auto" ? shellText(name) : name);
@@ -112,6 +110,12 @@ function languageControl(): HTMLElement {
   return wrap;
 }
 
+// The frame's constant row, the same one the title screen wears: the
+// closed book, the spaced-caps wordmark and the language picker on the
+// left; on the right the
+// instruments, Home (off the home screen), the user guide, Settings, and
+// the medallion that opens the menu (the device profile, the hosts, the
+// invites), so no screen is ever more than one tap from any of them.
 export function topbar(): HTMLElement {
   const bar = el("header", "topbar");
   const atHome = state.screenName === "home";

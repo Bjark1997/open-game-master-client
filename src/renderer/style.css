@@ -676,25 +676,27 @@ html[data-theme="light"] .screen.title {
   gap: clamp(0.35rem, 1.4vw, 0.75rem);
 }
 
-.app-language {
+/* The language picker wears the round instruments' face (.icon-btn in
+   home.css: 40 px tall, the same rim, fill and day colors), stretched into a
+   pill for its globe and code, one width for every code so the row does
+   not shift when the language changes. A label is a column in
+   controls.css, so the row is set here, or the code drops under the globe. */
+.icon-btn.app-language {
   position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  min-height: 36px;
-  min-width: 44px;
-  padding-inline: 0.36rem;
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  border-radius: 0.5rem;
-  color: var(--gold-400);
+  flex-direction: row;
+  gap: 0.3rem;
+  width: 64px;
+  padding: 0;
   font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
 }
-
-.app-language svg { width: 15px; height: 15px; flex: none; }
-.app-language:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.icon-btn.app-language svg { width: 15px; height: 15px; flex: none; }
+.app-language:has(select:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 60%, transparent);
+  outline-offset: 2px;
+}
 .app-language select {
   position: absolute;
   inset: 0;

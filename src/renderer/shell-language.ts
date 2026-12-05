@@ -26,7 +26,11 @@ export function readAppLanguageChoice(storage?: Pick<Storage, "getItem">): AppLa
 
 // The shell does not yet have a full catalog. Cover the navigation and the
 // first-run AI choices the quick switch is intended to make discoverable.
-const labels: Record<string, readonly [de: string, fr: string, es: string]> = {
+// Where the server's catalogs (src/lib/i18n there) carry the same English,
+// these read as they do, so a word does not change on entering a world
+// (tests/shell-language.test.mjs holds them together); the rest keep the
+// catalogs' register: du, tu and tú.
+export const SHELL_LABELS: Record<string, readonly [de: string, fr: string, es: string]> = {
   "Language": ["Sprache", "Langue", "Idioma"],
   "Automatic": ["Automatisch", "Automatique", "Automático"],
   "Menu": ["Menü", "Menu", "Menú"],
@@ -40,19 +44,19 @@ const labels: Record<string, readonly [de: string, fr: string, es: string]> = {
   "New campaign": ["Neue Kampagne", "Nouvelle campagne", "Nueva campaña"],
   "Characters": ["Charaktere", "Personnages", "Personajes"],
   "Workshop": ["Werkstatt", "Atelier", "Taller"],
-  "Rulebook": ["Regelbuch", "Livre de règles", "Manual de reglas"],
+  "Rulebook": ["Regelbuch", "Livre de règles", "Reglamento"],
   "Join with a code": ["Mit Code beitreten", "Rejoindre avec un code", "Unirse con un código"],
   "Add a server": ["Server hinzufügen", "Ajouter un serveur", "Añadir un servidor"],
-  "Your first tale": ["Deine erste Geschichte", "Votre première histoire", "Tu primera historia"],
-  "Begin your world": ["Erschaffe deine Welt", "Créez votre monde", "Crea tu mundo"],
+  "Your first tale": ["Deine erste Geschichte", "Ton premier conte", "Tu primer relato"],
+  "Begin your world": ["Erschaffe deine Welt", "Crée ton monde", "Crea tu mundo"],
   "Start playing": ["Losspielen", "Commencer à jouer", "Empezar a jugar"],
-  "Story AI": ["Erzähler-KI", "IA narrative", "IA narrativa"],
-  "Story AI for this device's world": ["Erzähler-KI für die Welt auf diesem Gerät", "IA narrative pour le monde de cet appareil", "IA narrativa para el mundo de este dispositivo"],
+  "Story AI": ["Erzähler-KI", "IA de l’histoire", "IA de la historia"],
+  "Story AI for this device's world": ["Erzähler-KI für die Welt auf diesem Gerät", "IA de l’histoire pour le monde de cet appareil", "IA de la historia para el mundo de este dispositivo"],
   "No AI": ["Keine KI", "Sans IA", "Sin IA"],
-  "Your OpenAI API key": ["Dein OpenAI-API-Schlüssel", "Votre clé API OpenAI", "Tu clave de API de OpenAI"],
+  "Your OpenAI API key": ["Dein OpenAI-API-Schlüssel", "Ta clé d’API OpenAI", "Tu clave de API de OpenAI"],
   "An agent you already have": ["Einen vorhandenen Agenten nutzen", "Utiliser un agent déjà installé", "Usar un agente que ya tienes"],
-  "Local AI on this machine": ["Lokale KI auf diesem Gerät", "IA locale sur cet appareil", "IA local en este dispositivo"],
-  "Pick your storyteller": ["Wähle deinen Erzähler", "Choisissez votre narrateur", "Elige tu narrador"],
+  "Local AI on this machine": ["Lokale KI auf diesem Rechner", "IA locale sur cette machine", "IA local en esta máquina"],
+  "Pick your storyteller": ["Wähle deinen Erzähler", "Choisis ton narrateur", "Elige tu narrador"],
   "Could not change the app language.": ["Die App-Sprache konnte nicht geändert werden.", "Impossible de changer la langue de l’application.", "No se pudo cambiar el idioma de la aplicación."],
 };
 
@@ -63,7 +67,7 @@ export function appLanguage(choice: AppLanguageChoice, tag: string): AppLanguage
 }
 
 export function shellText(key: string, language = appLanguage(readAppLanguageChoice(), document.documentElement.lang)): string {
-  const values = Object.hasOwn(labels, key) ? labels[key] : undefined;
+  const values = Object.hasOwn(SHELL_LABELS, key) ? SHELL_LABELS[key] : undefined;
   if (language === "en" || !values) return key;
   return values[language === "de" ? 0 : language === "fr" ? 1 : 2];
 }
@@ -71,7 +75,7 @@ export function shellText(key: string, language = appLanguage(readAppLanguageCho
 // Update only marked UI labels, not the whole wizard: an in-progress setup,
 // player input, and input focus should survive a language change.
 export function localizeShellText<T extends HTMLElement>(node: T, key: string): T {
-  if (Object.hasOwn(labels, key)) {
+  if (Object.hasOwn(SHELL_LABELS, key)) {
     node.dataset.shellText = key;
     node.textContent = shellText(key);
   }
@@ -79,7 +83,7 @@ export function localizeShellText<T extends HTMLElement>(node: T, key: string): 
 }
 
 export function localizeShellLabel<T extends HTMLElement>(node: T, key: string): T {
-  if (Object.hasOwn(labels, key)) {
+  if (Object.hasOwn(SHELL_LABELS, key)) {
     node.dataset.shellLabel = key;
     const label = shellText(key);
     node.setAttribute("aria-label", label);
