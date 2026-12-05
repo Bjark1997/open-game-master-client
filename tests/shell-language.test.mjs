@@ -37,6 +37,7 @@ test("automatic follows the currently resolved locale, with English fallback", (
 
 test("shell navigation and first-run AI choices use the selected language", () => {
   assert.equal(shellText("Story AI", "de"), "Erzähler-KI");
+  assert.equal(shellText("Admin panel", "de"), "Admin-Bereich");
   assert.equal(shellText("Settings", "es"), "Ajustes");
   assert.equal(shellText("No AI", "fr"), "Sans IA");
   assert.equal(shellText("Campaign-specific title", "de"), "Campaign-specific title");
