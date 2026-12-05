@@ -1,3 +1,4 @@
+import { localizeShellText } from "./shell-language.js";
 // Story AI for the device world: what it plays with now, then who narrates
 // (no AI, OpenAI by key, an agent program, or a local model on this
 // machine), the guided local install with its progress, the optional image
@@ -33,7 +34,8 @@ function choice(
   btn.type = "button";
   btn.append(chip(iconName));
   const text = el("span", "text");
-  const heading = el("span", "title", title);
+  const heading = el("span", "title");
+  heading.append(localizeShellText(el("span", "", title), title));
   if (tag) heading.append(el("span", "tag", tag));
   text.append(heading, el("span", "desc", desc));
   btn.append(text);

@@ -4,7 +4,9 @@
 import type { UpdateStatus } from "../shared/types";
 import { brandMark, button, chip, el, icon, iconButton, spinner } from "./dom.js";
 import { renderDrawer, toggleDrawer } from "./drawer.js";
-import { unmountGame } from "./game-screen.js";
+import { setAppLanguage, unmountGame } from "./game-screen.js";
+import { APP_LANGUAGES, appLanguage, isAppLanguageChoice, localizeShellLabel, localizeShellText, readAppLanguageChoice, shellText, syncShellLanguage } from "./shell-language.js";
+import { showShellToast } from "./toast.js";
 import { renderHelp } from "./help.js";
 import { renderHome } from "./home.js";
 import { renderSettings } from "./settings.js";
@@ -86,6 +88,30 @@ function goHome(): void {
 // instruments, Home (off the home screen), the user guide, Settings, and
 // the medallion that opens the menu (the device profile, the hosts, the
 // invites), so no screen is ever more than one tap from any of them.
+function languageControl(): HTMLElement {
+  const wrap = el("label", "app-language");
+  const select = localizeShellLabel(el("select"), "Language");
+  for (const [value, name] of APP_LANGUAGES) {
+    const option = el("option", "", value === "auto" ? shellText(name) : name);
+    option.value = value;
+    if (value !== "auto") option.lang = value;
+    select.append(option);
+  }
+  const choice = readAppLanguageChoice();
+  select.value = choice;
+  const badge = el("span", "app-language-code", appLanguage(choice, document.documentElement.lang).toUpperCase());
+  badge.setAttribute("aria-hidden", "true");
+  select.addEventListener("change", () => {
+    const value = select.value;
+    if (!isAppLanguageChoice(value)) return;
+    void setAppLanguage(value)
+      .catch(() => showShellToast(shellText("Could not change the app language.")))
+      .finally(() => syncShellLanguage());
+  });
+  wrap.append(icon("globe"), badge, select);
+  return wrap;
+}
+
 export function topbar(): HTMLElement {
   const bar = el("header", "topbar");
   const atHome = state.screenName === "home";
@@ -96,12 +122,14 @@ export function topbar(): HTMLElement {
   brand.setAttribute("aria-label", atHome ? "Open Game Master" : "Back home");
   if (!atHome) {
     brand.addEventListener("click", goHome);
-    brand.title = "Back home";
+    localizeShellLabel(brand, "Back home");
   }
-  bar.append(brand);
+  const left = el("div", "topbar-brand");
+  left.append(brand, languageControl());
+  bar.append(left);
   const tools = el("div", "meta tools");
   tools.dataset.tour = "topbar-tools";
-  if (!atHome) tools.append(iconButton("home", "Home", goHome));
+  if (!atHome) tools.append(localizeShellLabel(iconButton("home", "Home", goHome), "Home"));
   // Inside a world the guide and Settings open over it and their buttons
   // close them again; elsewhere they are screens of their own.
   const helpOpen = state.overlayName === "help";
@@ -111,14 +139,14 @@ export function topbar(): HTMLElement {
       helpOpen ? closeOverlay() : renderHelp(),
     );
     help.classList.toggle("active", helpOpen);
-    tools.append(help);
+    tools.append(localizeShellLabel(help, helpOpen ? "Close the guide" : "User guide"));
   }
   if (state.screenName !== "settings") {
     const gear = iconButton("gear", settingsOpen ? "Close settings" : "Settings", () =>
       settingsOpen ? closeOverlay() : renderSettings(),
     );
     gear.classList.toggle("active", settingsOpen);
-    tools.append(gear);
+    tools.append(localizeShellLabel(gear, settingsOpen ? "Close settings" : "Settings"));
   }
   // The title screen's portrait medallion: the device profile's initial,
   // or the menu glyph where this build has no device world. It opens the
@@ -126,8 +154,7 @@ export function topbar(): HTMLElement {
   const menu = el("button", "tt-medallion hamburger");
   menu.type = "button";
   menu.dataset.tour = "topbar-menu";
-  menu.title = "Menu";
-  menu.setAttribute("aria-label", "Menu");
+  localizeShellLabel(menu, "Menu");
   const name = state.local.state === "unavailable" ? "" : state.local.username;
   if (name) menu.append(el("span", "initial", name.slice(0, 1).toUpperCase()));
   else menu.append(icon("menu"));
@@ -221,7 +248,7 @@ export function show(layout: Layout, ...nodes: (HTMLElement | null)[]): void {
 export function backLink(label: string, target: () => void): HTMLButtonElement {
   const btn = el("button", "link back");
   btn.type = "button";
-  btn.append(icon("arrowLeft"), document.createTextNode(label));
+  btn.append(icon("arrowLeft"), localizeShellText(el("span", "", label), label));
   btn.addEventListener("click", target);
   return btn;
 }
@@ -234,7 +261,7 @@ export function intro(title: string, subtitle: string): HTMLElement {
   wrap.append(brandMark(true));
   const text = el("div");
   const heading = el("h1");
-  heading.append(el("span", "gold-face", title));
+  heading.append(localizeShellText(el("span", "gold-face", title), title));
   text.append(heading);
   if (subtitle) text.append(el("p", "sub", subtitle));
   wrap.append(text);

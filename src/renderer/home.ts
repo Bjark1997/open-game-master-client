@@ -1,3 +1,4 @@
+import { localizeShellText } from "./shell-language.js";
 // The home is a title screen, the same composition the server's home
 // wears ("ODM World Concepts", round 3a, and src/app/home/Dashboard.tsx
 // there): the table you were last at fills the screen behind a Continue,
@@ -274,12 +275,12 @@ function brackets(): HTMLElement[] {
 
 function goldTitle(text: string, small = false): HTMLElement {
   const heading = el("h1", small ? "tt-title tt-title-sm" : "tt-title");
-  heading.append(el("span", "tt-title-face", text));
+  heading.append(localizeShellText(el("span", "tt-title-face", text), text));
   return heading;
 }
 
 function eyebrow(text: string): HTMLElement {
-  return el("span", "tt-eyebrow", text);
+  return localizeShellText(el("span", "tt-eyebrow", text), text);
 }
 
 function chapter(text: string): HTMLElement {
@@ -295,7 +296,7 @@ function enterButton(label: string, onClick: (btn: HTMLButtonElement) => void, l
   btn.type = "button";
   const sheen = el("span", "tt-enter-sheen");
   sheen.setAttribute("aria-hidden", "true");
-  btn.append(sheen, icon(leading), document.createTextNode(label));
+  btn.append(sheen, icon(leading), localizeShellText(el("span", "", label), label));
   btn.addEventListener("click", () => onClick(btn));
   return btn;
 }
@@ -568,7 +569,7 @@ function menu(primary: HomeHost | null, feed: HomeFeed, focusJoin: () => void): 
     glyphWrap.setAttribute("aria-hidden", "true");
     glyphWrap.append(glyph(item.glyph));
     const text = el("span", "tt-menu-text");
-    text.append(el("span", "tt-menu-label", item.label));
+    text.append(localizeShellText(el("span", "tt-menu-label", item.label), item.label));
     if (item.sub) text.append(el("span", "tt-menu-sub", item.sub));
     btn.append(diamond, text, glyphWrap);
     btn.addEventListener("click", () => item.onClick(btn));

@@ -65,6 +65,7 @@ declare module "@/lib/locale" {
   export type LocaleChoice = "auto" | "en" | "fr" | "es" | "de";
   export function applyLocale(): void;
   export function readLocaleChoice(): LocaleChoice;
+  export function writeLocaleChoice(choice: LocaleChoice): void;
   export function resolveLocale(choice: LocaleChoice): "en" | "fr" | "es" | "de";
 }
 

@@ -11,6 +11,7 @@ import { reportAppFacts, type ReportAppFacts } from "../shared/diagnostics.js";
 import type { ReportSaveResult, ShellShareStatus } from "../shared/types.js";
 import type { NativeBoardApi } from "../shared/native-board.js";
 import { show } from "./chrome.js";
+import type { AppLanguageChoice } from "./shell-language.js";
 import { el } from "./dom.js";
 import { renderHelp } from "./help.js";
 import { renderHome } from "./home.js";
@@ -33,6 +34,7 @@ interface GameMount {
 interface GameModule {
   mountDeviceSettings(root: HTMLElement): () => void;
   mountAppearance?(root: HTMLElement): () => void;
+  setAppLocaleChoice(choice: AppLanguageChoice): Promise<void>;
   // Fetches the page module for a host path ahead of its first render.
   prefetch?(path: string): void;
   mountGame(
@@ -101,6 +103,11 @@ function loadBundle(): Promise<GameModule> {
     document.head.append(script);
   });
   return bundle;
+}
+
+export async function setAppLanguage(choice: AppLanguageChoice): Promise<void> {
+  const game = await loadBundle();
+  await game.setAppLocaleChoice(choice);
 }
 
 export function isGameShowing(): boolean {
