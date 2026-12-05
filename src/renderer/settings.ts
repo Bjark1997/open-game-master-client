@@ -13,6 +13,7 @@ import {
   showOverlay,
   updateControls,
 } from "./chrome.js";
+import { HostClient } from "./api/host.js";
 import { button, chip, copyText, el, icon, input, spinner } from "./dom.js";
 import type { IconName } from "./dom.js";
 import { isGameShowing, mountAppearance, mountDeviceSettings } from "./game-screen.js";
@@ -20,6 +21,7 @@ import { offlineToggle, renderHome } from "./home.js";
 import { GUIDE_URL, renderHelp } from "./help.js";
 import { openLocal, shareRow } from "./local.js";
 import { renderLocalAi } from "./local-ai.js";
+import { localizeShellText } from "./shell-language.js";
 import { DEVICE, isAndroid, refresh, refreshFeed, state } from "./state.js";
 import { PAD_LEGEND, deckStatusLine, type DeckChoice } from "../shared/deck.js";
 import { describePreview, formatBytes, type WorldPreview } from "../shared/world-transfer.js";
@@ -204,7 +206,21 @@ function deviceSection(): HTMLElement | null {
   );
   // Opening the page wakes the world when it sleeps.
   const account = button("secondary", "Open", () => void openLocal("/settings"), "user");
-  body.append(row("Your name and avatar in this world", account));
+  const profile = row("Your name and avatar in this world", account);
+  body.append(profile);
+  if (!isAndroid && local.state === "running" && local.hasAccount) {
+    // Ask the running world who is signed in, without waking it just to
+    // show Settings. The Admin page also checks the session on entry.
+    void window.odm.hostSession("local").then(async (session) => {
+      if (!session) return;
+      const me = await new HostClient(session).json<{ user?: { isAdmin?: boolean } | null }>("/api/auth/me");
+      if (me?.user?.isAdmin === true && profile.isConnected) {
+        const admin = button("secondary", "", () => void openLocal("/admin"), "gear");
+        admin.append(localizeShellText(el("span"), "Admin panel"));
+        profile.append(admin);
+      }
+    }).catch(() => undefined);
+  }
   const share = el("div", "settings-share");
   share.append(el("span", "settings-label", isAndroid ? "Share online" : "Sharing"));
   share.append(

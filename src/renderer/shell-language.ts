@@ -37,6 +37,7 @@ export const SHELL_LABELS: Record<string, readonly [de: string, fr: string, es: 
   "Back home": ["Zur Startseite", "Retour à l’accueil", "Volver al inicio"],
   "Home": ["Startseite", "Accueil", "Inicio"],
   "Settings": ["Einstellungen", "Paramètres", "Ajustes"],
+  "Admin panel": ["Admin-Bereich", "Panneau d’administration", "Panel de administración"],
   "Close settings": ["Einstellungen schließen", "Fermer les paramètres", "Cerrar ajustes"],
   "User guide": ["Benutzerhandbuch", "Guide d’utilisation", "Guía de usuario"],
   "Close the guide": ["Handbuch schließen", "Fermer le guide", "Cerrar la guía"],
