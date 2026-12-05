@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { serverDir as findServerDir } from "../scripts/server-dir.mjs";
 import {
-  APP_LANGUAGES, SHELL_LABELS, appLanguage, isAppLanguageChoice, readAppLanguageChoice, shellText,
+  APP_LANGUAGES, SHELL_LABELS, appLanguage, formatShellText, isAppLanguageChoice, readAppLanguageChoice, shellText,
 } from "../src/renderer/shell-language.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,4 +60,24 @@ test("the shell's French says tu, as the catalogs do", () => {
   for (const [key, [, fr]] of Object.entries(SHELL_LABELS)) {
     assert.doesNotMatch(fr, /\b(vous|votre|vos)\b/i, key);
   }
+});
+
+test("German includes entry and AI setup copy without changing the existing fallback", () => {
+  for (const [english, german] of [
+    ["Name your adventurer", "Wie heißt dein Abenteurer?"],
+    ["Room code, server address or invite link", "Raumcode, Serveradresse oder Einladungslink"],
+    ["Connect your OpenAI API key", "OpenAI-API-Schlüssel hinterlegen"],
+    ["Install speech to text", "Spracheingabe installieren"],
+  ]) {
+    assert.equal(shellText(english, "de"), german);
+    for (const language of ["en", "es", "fr"]) assert.equal(shellText(english, language), english);
+  }
+  assert.equal(shellText("Save and play", "de"), "Speichern und losspielen");
+});
+
+test("German hardware copy formats measured values but preserves model names", () => {
+  const format = "Free and private: this computer runs {model}, a {size} GB download the app sets up for you.";
+  const values = { model: "Qwen3.6-35B-A3B", size: 16.9 };
+  assert.match(formatShellText(format, values, "de"), /Qwen3\.6-35B-A3B.*16,9 GB/);
+  assert.match(formatShellText(format, values, "en"), /Qwen3\.6-35B-A3B.*16\.9 GB/);
 });
