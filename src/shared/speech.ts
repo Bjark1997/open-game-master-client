@@ -1,3 +1,4 @@
+import { formatCopy } from "./format-copy.js";
 import type { LocalSpeechStatus } from "./types";
 
 // GET/POST /api/admin/speech on the device world, read defensively: a world
@@ -23,21 +24,21 @@ export function speechStatusFrom(body: unknown): LocalSpeechStatus {
 }
 
 // The one line the card says about what dictation uses now.
-export function speechSummary(status: LocalSpeechStatus): string {
+export function speechSummary(status: LocalSpeechStatus, format = formatCopy): string {
   if (status.status === "installing") {
-    return `Downloading Whisper: ${Math.round(status.progress * 100)}%.`;
+    return format("Downloading Whisper: {progress}%.", { progress: Math.round(status.progress * 100) });
   }
   if (status.status === "error") {
-    return `The download failed: ${status.error || "no reason given"}.`;
+    return format("The download failed: {error}.", { error: status.error || format("no reason given", {}) });
   }
   switch (status.active) {
     case "builtin":
-      return "Installed. Dictation in your world writes down what you say, on this computer.";
+      return format("Installed. Dictation in your world writes down what you say, on this computer.", {});
     case "whisper":
-      return "A Whisper service on this computer already writes down what you say.";
+      return format("A Whisper service on this computer already writes down what you say.", {});
     case "openai":
-      return `Dictation goes to OpenAI on your key. Install this (${status.downloadMb} MB) to keep it free and on this computer.`;
+      return format("Dictation goes to OpenAI on your key. Install this ({size} MB) to keep it free and on this computer.", { size: status.downloadMb });
     default:
-      return `Not installed. Speak summaries and notes instead of typing them: a ${status.downloadMb} MB download, runs on this computer.`;
+      return format("Not installed. Speak summaries and notes instead of typing them: a {size} MB download, runs on this computer.", { size: status.downloadMb });
   }
 }

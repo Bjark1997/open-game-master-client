@@ -1,3 +1,4 @@
+import { formatCopy } from "./format-copy.js";
 // Pure decisions behind the home screen: which campaign the hero continues,
 // which host the quick tiles act on, how campaigns group under their hosts
 // and what each row says. No DOM here so the rules can be tested on their
@@ -402,27 +403,28 @@ export type StatusTone = "off" | "wait" | "awake" | "dozing";
 export function deviceStatusLine(
   local: LocalStatus,
   appVersion: string,
+  format = formatCopy,
 ): { tone: StatusTone; text: string } {
   let tone: StatusTone = "off";
   let words: string;
   switch (local.state) {
     case "running":
       tone = "awake";
-      words = local.serverVersion ? `Your world is awake · server ${local.serverVersion}` : "Your world is awake";
+      words = local.serverVersion ? format("Your world is awake · server {version}", { version: local.serverVersion }) : format("Your world is awake", {});
       break;
     case "starting":
       tone = "wait";
-      words = "Waking your world";
+      words = format("Waking your world", {});
       break;
     case "error":
       tone = "dozing";
-      words = "Your world could not start";
+      words = format("Your world could not start", {});
       break;
     case "unavailable":
-      words = "No world on this device · play on a server";
+      words = format("No world on this device · play on a server", {});
       break;
     default:
-      words = local.firstRun ? "Your world has not begun" : "Your world is asleep";
+      words = format(local.firstRun ? "Your world has not begun" : "Your world is asleep", {});
   }
   const bits = [words];
   if (appVersion) bits.push(`v${appVersion}`);

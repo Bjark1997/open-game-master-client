@@ -3,6 +3,7 @@
 // device world's server makes the same calls in its own setup and admin
 // panels (src/app/setup/AgentPanel.tsx, src/app/admin/AdminHarnessSection.tsx).
 // No DOM here so the rules can be tested on their own.
+import { formatCopy } from "./format-copy.js";
 import type { HarnessCard } from "./types";
 
 export interface HarnessTag {
@@ -52,9 +53,10 @@ export function harnessTag(card: HarnessCard): HarnessTag {
 
 // The card's line. The server's message, when it sends one, is always part
 // of it: it is what is wrong, or what the admin should know.
-export function harnessDescription(card: HarnessCard): string {
+export function harnessDescription(card: HarnessCard, format = formatCopy): string {
   if (card.availability !== "ok" || !card.installed) {
-    return card.message ?? `${card.label} was not found on this computer.`;
+    const missing = `${card.label} was not found on this computer.`;
+    return card.message && card.message !== missing ? card.message : format("{agent} was not found on this computer.", { agent: card.label });
   }
   const version = card.version ? `Version ${card.version}. ` : "";
   if (harnessNeedsFixing(card)) {

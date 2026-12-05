@@ -4,6 +4,7 @@
 // world), so neither shell ever writes a key into a campaign. No model is
 // named here: each one is picked from what the key lists, as the server
 // itself names none (server PR 298).
+import { formatCopy } from "./format-copy.js";
 import type { AiModelsResult, AiSetup, HardwareInfo, LocalAiTier, SavedAi } from "./types";
 
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -30,18 +31,18 @@ function tierModel(tier: LocalAiTier): string {
 // scan answers, so the guided setup tells a 16 GB card it can run a
 // storyteller (and a smaller machine why it cannot) before anything is
 // opened. The pick is the installer's own recommendation.
-export function localAiFit(hardware: HardwareInfo, tiers: LocalAiTier[]): { tag: string; desc: string } {
+export function localAiFit(hardware: HardwareInfo, tiers: LocalAiTier[], format = formatCopy): { tag: string; desc: string } {
   const installed = tiers.find((tier) => tier.installed);
-  if (installed) return { tag: "installed", desc: `${tierModel(installed)} is installed on this computer: free and private.` };
+  if (installed) return { tag: "installed", desc: format("{model} is installed on this computer: free and private.", { model: tierModel(installed) }) };
   const pick = tiers.find((tier) => tier.recommended) ?? tiers.find((tier) => tier.fits);
   if (pick) {
-    return { tag: "fits this computer", desc: `Free and private: this computer runs ${tierModel(pick)}, a ${pick.sizeGb} GB download the app sets up for you.` };
+    return { tag: "fits this computer", desc: format("Free and private: this computer runs {model}, a {size} GB download the app sets up for you.", { model: tierModel(pick), size: pick.sizeGb }) };
   }
-  const gpu = hardware.gpuName || "this computer";
-  const memory = hardware.unifiedMemory ? `${hardware.ramGb} GB of unified memory` : `${hardware.vramGb} GB of graphics memory`;
+  const gpu = hardware.gpuName || format("this computer", {});
+  const memory = hardware.unifiedMemory ? format("{size} GB of unified memory", { size: hardware.ramGb }) : format("{size} GB of graphics memory", { size: hardware.vramGb });
   return {
     tag: "",
-    desc: `Needs at least ${LOCAL_AI_MINIMUM_GB} GB of graphics memory, and ${gpu} has ${memory}. Your OpenAI key, an agent or a person tells the story here instead.`,
+    desc: format("Needs at least {min} GB of graphics memory, and {gpu} has {memory}. Your OpenAI key, an agent or a person tells the story here instead.", { min: LOCAL_AI_MINIMUM_GB, gpu, memory }),
   };
 }
 
