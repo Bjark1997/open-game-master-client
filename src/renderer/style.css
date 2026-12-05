@@ -260,8 +260,10 @@ html[data-theme="light"] .brand-mark.big {
   transition: color 150ms var(--ease-snap), text-shadow 260ms var(--ease-snap);
 }
 @media (max-width: 639px) { .wordmark { font-size: 10.5px; letter-spacing: 0.2em; } }
-/* The narrowest phones: the book carries the brand beside four instruments. */
-@media (max-width: 379px) { .wordmark { display: none; } }
+/* Phones: the book carries the brand beside the language picker and the
+   instruments. With the picker there, a 412px phone cut the wordmark to
+   "OPEN GAM...", so it gives way below 480px rather than being cut. */
+@media (max-width: 479px) { .wordmark { display: none; } }
 
 .tile {
   display: inline-flex;
