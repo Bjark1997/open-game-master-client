@@ -51,6 +51,9 @@ export interface LocalStatus {
   origin: string;
   firstRun: boolean;
   hasAccount: boolean;
+  // A known non-admin local session should not offer server administration.
+  // Undefined for legacy sessions that still need to be verified on entry.
+  isAdmin?: boolean;
   // The on-device profile's name, "" until one exists. Shown on the home
   // screen so the default door says who it opens for.
   username: string;
@@ -670,6 +673,7 @@ export interface OdmBridge {
     | { ok: true; origin: string; token: string }
     | { ok: false; needsLogin: boolean; needsName?: boolean; error: string }
   >;
+  localAdminSession?(): Promise<Result<{ origin: string; token: string; status: LocalStatus }>>;
   localCreateAccount(input: {
     username: string;
     password: string;
