@@ -1471,7 +1471,8 @@ html[data-theme="light"] .tt-first > .topbar.tt-header .wordmark { color: var(--
 #app.drawer-open .drawer { transform: none; visibility: visible; transition: transform 340ms var(--ease-snap); }
 #app.drawer-open .scrim { opacity: 1; pointer-events: auto; }
 
-.drawer-profile { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0.35rem; }
+.drawer-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.25rem 0.35rem; }
+.drawer-profile > .drawer-admin { flex: 0 0 100%; min-height: 40px; }
 .drawer-profile .grow { min-width: 0; }
 .drawer-profile .name { font-family: var(--font-display); color: var(--ink-50); font-size: 0.95rem; }
 .drawer-profile .detail { font-size: 0.75rem; color: var(--ink-500); }

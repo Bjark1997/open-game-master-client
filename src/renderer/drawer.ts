@@ -4,12 +4,15 @@
 // replaced the old server-list screen, and the doors to everything else.
 import { el, icon, iconButton, statusDot } from "./dom.js";
 import { hostStatusLabel, relativeTime } from "../shared/home-view-logic.js";
+import { tryOpenNative } from "./game-screen.js";
 import { renderHelp } from "./help.js";
 import { renderLocalAi } from "./local-ai.js";
 import { playLocal } from "./local.js";
 import { connectServer, forgetServer, renderAdd, renderDeleteAccount, scanInvite } from "./servers.js";
+import { localizeShellText, shellText } from "./shell-language.js";
 import { renderSettings } from "./settings.js";
 import { DEVICE, isAndroid, setPreferredHost, state } from "./state.js";
+import { showShellToast } from "./toast.js";
 import type { HomeHost, ServerSummary } from "../shared/types";
 
 const root = document.getElementById("app") as HTMLDivElement;
@@ -65,6 +68,45 @@ function localDotStatus(): string {
   }
 }
 
+let openingAdmin = false;
+
+function localAdminLink(): HTMLButtonElement | null {
+  const local = state.local;
+  const getSession = window.odm.localAdminSession;
+  if (!getSession || local.state === "unavailable" || local.firstRun || !local.hasAccount || local.isAdmin === false) return null;
+  const button = el("button", "nav-item drawer-admin");
+  button.type = "button";
+  button.disabled = openingAdmin;
+  button.append(icon("gear"), localizeShellText(el("span", "grow"), "Local admin panel"));
+  button.addEventListener("click", async () => {
+    if (openingAdmin) return;
+    openingAdmin = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      const session = await getSession();
+      if (!session.ok) {
+        showShellToast(shellText(session.error));
+        return;
+      }
+      state.local = session.status;
+      if (await tryOpenNative("local", "/admin", session.status.serverVersion, session)) {
+        closeDrawer();
+      } else {
+        showShellToast(shellText("Could not open the local admin panel."));
+      }
+    } catch {
+      showShellToast(shellText("Could not open the local admin panel."));
+    } finally {
+      openingAdmin = false;
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      drawer.querySelector<HTMLButtonElement>(".drawer-admin")?.removeAttribute("disabled");
+    }
+  });
+  return button;
+}
+
 function profile(): HTMLElement {
   const wrap = el("div", "drawer-profile");
   const name = state.local.state === "unavailable" ? "" : state.local.username;
@@ -76,6 +118,8 @@ function profile(): HTMLElement {
     text.append(el("div", "name", name || "Adventurer"), el("div", "detail", "On this device"));
   }
   wrap.append(text);
+  const admin = localAdminLink();
+  if (admin) wrap.append(admin);
   return wrap;
 }
 
