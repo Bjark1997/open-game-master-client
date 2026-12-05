@@ -13,9 +13,16 @@
        frame-src does the same for an addon's board view, which the table
        frames from the host it is talking to (the server's
        src/app/campaigns/[campaignId]/AddonBoardView.tsx). The frame is
-       sandboxed with scripts only, so it runs with no access to this page. -->
+       sandboxed with scripts only, so it runs with no access to this page.
+       worker-src allows a blob beside the app's own files, as the Android
+       page does: the adventure PDF import reads the book in a worker the
+       page starts from a blob of the app's own copy of pdf.js (the server's
+       src/lib/pdf-import/read-pdf.ts). With no worker-src, script-src spoke
+       for workers too and refused it, and the import sat on "Opening the
+       book..." (0.33.3). Scripts in the page itself still come from the app
+       alone, and a blob worker runs under this same policy. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src https: http:; font-src 'self'; frame-src https: http:">
+        content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src https: http:; font-src 'self'; worker-src 'self' blob:; frame-src https: http:">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Open Game Master</title>
   <!-- The visual themes' colour tokens (scripts/theme-tokens.mjs), so the
