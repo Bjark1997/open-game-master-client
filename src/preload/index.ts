@@ -51,6 +51,7 @@ const bridge: OdmBridge = {
   setUpdateChannel: (channel) => ipcRenderer.invoke("prefs:set-update-channel", channel),
   localStart: () => ipcRenderer.invoke("local:start"),
   localSession: () => ipcRenderer.invoke("local:session"),
+  localAdminSession: () => ipcRenderer.invoke("local:admin-session"),
   localCreateAccount: (input) => ipcRenderer.invoke("local:create-account", input),
   localLogin: (input) => ipcRenderer.invoke("local:login", input),
   localConfigureAi: (setup: AiSetup) => ipcRenderer.invoke("local:configure-ai", setup),
