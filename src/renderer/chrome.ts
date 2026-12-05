@@ -1,3 +1,4 @@
+import { shellButton } from "./dom.js";
 // The frame around every screen: the topbar with its hamburger and brand,
 // the page column screens render into, the back link, intro block and form
 // card, the invite banner, and the footer with the updater controls.
@@ -267,7 +268,7 @@ export function intro(title: string, subtitle: string): HTMLElement {
   const heading = el("h1");
   heading.append(localizeShellText(el("span", "gold-face", title), title));
   text.append(heading);
-  if (subtitle) text.append(el("p", "sub", subtitle));
+  if (subtitle) text.append(localizeShellText(el("p", "sub"), subtitle));
   wrap.append(text);
   return wrap;
 }
@@ -346,7 +347,7 @@ export function updateControls(rerender: () => void): HTMLElement {
     install.classList.add("quiet-size");
     return install;
   }
-  return button("quiet", "Check for updates", (btn) => {
+  return shellButton("quiet", "Check for updates", (btn) => {
     btn.disabled = true;
     state.updateNote = "Checking...";
     void window.odm.updateCheck().then((result) => {
@@ -462,7 +463,7 @@ export function legalLinks(): HTMLElement[] {
     ["Terms of service", "https://opengamemaster.com/terms/"],
     ["GitHub", "https://github.com/Lebbitheplow/open-game-master"],
   ] as const) {
-    const link = el("a", "foot-link", label);
+    const link = localizeShellText(el("a", "foot-link"), label);
     link.href = href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -482,9 +483,8 @@ export function footer(): HTMLElement {
   if (!isAndroid) {
     foot.append(updateControls(rerenderHome));
     foot.append(
-      el(
-        "span",
-        "",
+      localizeShellText(
+        el("span"),
         deckLayoutOn()
           ? "B backs out of anything, Menu opens the menu, and the app guide has the rest of the controls."
           : "Ctrl+M brings you back here from any world.",

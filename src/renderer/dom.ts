@@ -1,3 +1,5 @@
+import { localizeShellText } from "./shell-language.js";
+
 // The shell's small vocabulary of elements: one element factory, the Lucide
 // icon set the game draws with, and the chips, tiles, buttons and inputs
 // every screen is built from. No state lives here.
@@ -11,6 +13,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+// Only use for app-authored copy. Text from a user, host, or model is not a translation key.
+export function shellElement<K extends keyof HTMLElementTagNameMap>(
+  tag: K, className: string, text: string,
+): HTMLElementTagNameMap[K] {
+  return localizeShellText(el(tag, className), text);
 }
 
 // Lucide outlines (ISC), the same icon set the game draws with.
@@ -156,6 +165,14 @@ export function button(
   return btn;
 }
 
+export function shellButton(
+  kind: ButtonKind, label: string, onClick?: (btn: HTMLButtonElement) => void, leading?: IconName,
+): HTMLButtonElement {
+  const btn = button(kind, label, onClick, leading);
+  btn.lastChild?.replaceWith(shellElement("span", "", label));
+  return btn;
+}
+
 // A square icon-only button; the label becomes its tooltip and its name for
 // screen readers.
 export function iconButton(
@@ -188,6 +205,14 @@ export function input(
     field.spellcheck = false;
   }
   wrap.append(field);
+  return [wrap, field];
+}
+
+export function shellInput(
+  label: string, type: string, value = "",
+): [HTMLLabelElement, HTMLInputElement] {
+  const [wrap, field] = input("", type, value);
+  wrap.prepend(shellElement("span", "", label));
   return [wrap, field];
 }
 

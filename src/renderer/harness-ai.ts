@@ -5,13 +5,14 @@
 // itself: the server is what will start the program, so its answer is the
 // only one that counts, and no vendor password or key is ever asked for.
 import { backLink, formCard, intro, loadingScreen, show } from "./chrome.js";
-import { button, chip, copyText, el } from "./dom.js";
+import { button, chip, copyText, el, shellButton, shellElement } from "./dom.js";
 import { renderError } from "./servers.js";
 import { state } from "./state.js";
 import type { AiSetup, HarnessCard, HarnessStatusResult } from "../shared/types";
 import { harnessFastModel } from "../shared/ai-setup.js";
 import { harnessDescription, harnessReduced, harnessReducedWarning, harnessStep, harnessTag, listedHarnessCards } from "../shared/harness-card.js";
 import { speedChoice } from "./speed-choice.js";
+import { formatShellText, localizeShellComputed, localizeShellLabel } from "./shell-language.js";
 import { renderAgentPictures } from "./local-ai.js";
 
 type Finish = (setup: AiSetup, next?: () => void) => Promise<void>;
@@ -55,7 +56,7 @@ function drawPicker(
 ): void {
   const choices = el("div", "choices");
   choices.setAttribute("role", "radiogroup");
-  choices.setAttribute("aria-label", "Agent program");
+  localizeShellLabel(choices, "Agent program");
   // A program that cannot play the full rules stays off the list unless it
   // is already this device's choice or the player adds it on purpose.
   const { listed, unlisted } = listedHarnessCards(statuses, current.id, addReduced);
@@ -68,8 +69,8 @@ function drawPicker(
     btn.append(chip("wand"));
     const text = el("span", "text");
     const heading = el("span", "title", card.label);
-    heading.append(el("span", `tag ${tag.tone}`, tag.text));
-    text.append(heading, el("span", "desc", harnessDescription(card)));
+    heading.append(shellElement("span", `tag ${tag.tone}`, tag.text));
+    text.append(heading, localizeShellComputed(el("span", "desc"), () => harnessDescription(card, formatShellText)));
     btn.append(text);
     btn.addEventListener("click", () => {
       for (const other of choices.querySelectorAll("[role=radio]")) {
@@ -88,14 +89,13 @@ function drawPicker(
     ),
     choices,
     unlisted.length
-      ? el(
-          "p",
-          "hint",
-          `${unlisted.map((card) => card.label).join(", ")} cannot play the full rules, so ${unlisted.length === 1 ? "it is" : "they are"} left off the list.`,
-        )
+      ? localizeShellComputed(el("p", "hint"), () => formatShellText(
+          unlisted.length === 1 ? "{agents} cannot play the full rules, so it is left off the list." : "{agents} cannot play the full rules, so they are left off the list.",
+          { agents: unlisted.map((card) => card.label).join(", ") },
+        ))
       : null,
-    unlisted.length ? button("quiet", "Add it anyway", () => drawPicker(statuses, current, finish, back, true)) : null,
-    button("quiet", "Check again", () => renderHarnessPicker(finish, back, true), "refresh"),
+    unlisted.length ? shellButton("quiet", "Add it anyway", () => drawPicker(statuses, current, finish, back, true)) : null,
+    shellButton("quiet", "Check again", () => renderHarnessPicker(finish, back, true), "refresh"),
   );
 }
 
@@ -127,23 +127,22 @@ function drawDetail(
         el("p", "error", card.message ?? ""),
         el("p", "hint", `Fix it in a terminal on this computer, then check again. ${card.label}'s install command:`),
         copyLine(card.installHint ?? ""),
-        button("primary", "Check again", again, "refresh"),
+        shellButton("primary", "Check again", again, "refresh"),
       ),
     );
     return;
   }
   if (step === "install" || step === "signIn") {
     const steps = formCard(
-      el(
-        "p",
-        "hint",
+      localizeShellComputed(el("p", "hint"), () => formatShellText(
         card.installed
-          ? `${card.label} is installed but not signed in. Sign it in once in a terminal, then check again.`
-          : `${card.label} is not installed. Install it in a terminal, sign it in, then check again.`,
-      ),
+          ? "{agent} is installed but not signed in. Sign it in once in a terminal, then check again."
+          : "{agent} is not installed. Install it in a terminal, sign it in, then check again.",
+        { agent: card.label },
+      )),
       card.installed ? null : copyLine(card.installHint ?? ""),
       copyLine(card.signInHint ?? ""),
-      button("primary", "Check again", again, "refresh"),
+      shellButton("primary", "Check again", again, "refresh"),
     );
     show("narrow", backToList, intro(card.label, ""), steps);
     return;

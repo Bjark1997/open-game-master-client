@@ -1,3 +1,5 @@
+import { localizeShellPlaceholder } from "./shell-language.js";
+import { shellButton, shellElement, shellInput } from "./dom.js";
 // Remote servers: adding one, signing in or registering, connecting and
 // forgetting, plus the error screen every flow falls back to. The
 // behaviour here is unchanged from the single-file shell; only the frame
@@ -229,15 +231,15 @@ export async function openTyped(raw: string): Promise<string> {
 export function renderAdd(prefill: string): void {
   state.screenName = "add";
   const form = el("form");
-  const [originLabel, originField] = input(
+  const [originLabel, originField] = shellInput(
     "Room code, server address or invite link",
     "text",
     prefill,
   );
-  originField.placeholder = "ABCD2345 or play.example.com";
+  localizeShellPlaceholder(originField, "ABCD2345 or play.example.com");
   originField.inputMode = "url";
   const error = el("p", "error");
-  const submit = button("primary", "Continue");
+  const submit = shellButton("primary", "Continue");
   submit.type = "submit";
   submit.classList.add("block");
   form.append(originLabel, error, submit);
@@ -245,7 +247,7 @@ export function renderAdd(prefill: string): void {
     event.preventDefault();
     void submitJoin(() => openTyped(originField.value), submit, error);
   });
-  const hint = el(
+  const hint = shellElement(
     "p",
     "hint center",
     "A room code from a friend, an invite link, or a QR link all work here.",
@@ -255,7 +257,7 @@ export function renderAdd(prefill: string): void {
   // address as a code, and an invite QR carries a room code as well. Both
   // land in the same flow as a paste.
   if (window.odm.scanInvite) {
-    const scan = button("secondary", "Scan a QR code", (btn) => void scanInvite(btn, error), "qr");
+    const scan = shellButton("secondary", "Scan a QR code", (btn) => void scanInvite(btn, error), "qr");
     scan.classList.add("block");
     card.append(scan);
   }

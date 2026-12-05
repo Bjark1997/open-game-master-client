@@ -1,3 +1,5 @@
+import { localizeShellPlaceholder } from "./shell-language.js";
+import { shellButton, shellInput } from "./dom.js";
 // The device world: entering it (which starts it), the first-run name and
 // the account screens, and the share row that shows the world's public
 // address and the switch for it.
@@ -299,12 +301,12 @@ export function renderLocalAccount(mode: "create" | "login", reason = ""): void 
 export function renderLocalName(): void {
   state.screenName = "local-name";
   const form = el("form");
-  const [nameLabel, nameField] = input("Your name", "text");
-  nameField.placeholder = "How the table will know you";
+  const [nameLabel, nameField] = shellInput("Your name", "text");
+  localizeShellPlaceholder(nameField, "How the table will know you");
   nameField.autocomplete = "username";
   nameField.maxLength = 24;
   const error = el("p", "error");
-  const submit = button("primary", "Start playing", undefined, "play");
+  const submit = shellButton("primary", "Start playing", undefined, "play");
   submit.type = "submit";
   submit.classList.add("block");
   form.append(nameLabel, error, submit);

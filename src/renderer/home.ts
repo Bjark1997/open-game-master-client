@@ -1,4 +1,4 @@
-import { localizeShellText } from "./shell-language.js";
+import { formatShellText, localizeShellComputed, localizeShellLabel, localizeShellText } from "./shell-language.js";
 // The home is a title screen, the same composition the server's home
 // wears ("ODM World Concepts", round 3a, and src/app/home/Dashboard.tsx
 // there): the table you were last at fills the screen behind a Continue,
@@ -33,7 +33,7 @@ import type { CampaignRow, ContinuePick, HostGroup } from "../shared/home-view-l
 import type { HomeCampaign, HomeFeed, HomeHost, ServerSummary } from "../shared/types";
 import { hostClient } from "./api/host.js";
 import { footer, joinBanner, show, topbar } from "./chrome.js";
-import { badge, el, icon, iconButton, spinner, statusDot } from "./dom.js";
+import { badge, el, icon, iconButton, shellElement, spinner, statusDot } from "./dom.js";
 import type { IconName } from "./dom.js";
 import { renderLocalAi } from "./local-ai.js";
 import { playLocal, shareRow } from "./local.js";
@@ -306,7 +306,7 @@ function ghostButton(label: string, onClick: (btn: HTMLButtonElement) => void, l
   const btn = el("button", "tt-ghost");
   btn.type = "button";
   if (leading) btn.append(icon(leading));
-  btn.append(document.createTextNode(label));
+  btn.append(shellElement("span", "", label));
   btn.addEventListener("click", () => onClick(btn));
   return btn;
 }
@@ -385,7 +385,7 @@ function localBlock(host: HomeHost | null): HTMLElement {
   const device = isAndroid ? "device" : "computer";
   if (local.state === "error") {
     block.append(reveal(eyebrow("The road is dark"), 140), reveal(goldTitle(DEVICE, true), 220));
-    block.append(reveal(el("p", "tt-lede", local.error || "The offline world could not start."), 420));
+    block.append(reveal(local.error ? el("p", "tt-lede", local.error) : shellElement("p", "tt-lede", "The offline world could not start."), 420));
     actions.append(enterButton("Try again", (btn) => void playLocal(btn), "refresh"));
     if (window.odm.localRepair) actions.append(ghostButton("Repair", (btn) => void repairLocal(btn), "refresh"));
   } else if (local.firstRun) {
@@ -394,7 +394,7 @@ function localBlock(host: HomeHost | null): HTMLElement {
     block.append(reveal(eyebrow("Your first tale"), 140), reveal(goldTitle("Begin your world", true), 220));
     block.append(
       reveal(
-        el(
+        shellElement(
           "p",
           "tt-lede",
           `No server needed. Your world lives on this ${device}, and friends can join from anywhere once you invite them.`,
@@ -407,7 +407,7 @@ function localBlock(host: HomeHost | null): HTMLElement {
   } else if (host?.lastSeenAt && host.campaigns.length === 0) {
     // Known to be empty: the same words the world's home says.
     block.append(reveal(eyebrow("Your first tale"), 140), reveal(goldTitle("Every campaign starts with an empty table.", true), 220));
-    block.append(reveal(el("p", "tt-lede", "Create one and invite your friends, or join theirs with a room code below."), 420));
+    block.append(reveal(shellElement("p", "tt-lede", "Create one and invite your friends, or join theirs with a room code below."), 420));
     if (local.state === "starting") actions.append(spinner(), badge("Starting"));
     else actions.append(enterButton("Forge a new world", (btn) => void playLocal(btn, "/?new=1")));
   } else {
@@ -416,7 +416,7 @@ function localBlock(host: HomeHost | null): HTMLElement {
     if (local.username) {
       who.append(document.createTextNode("Playing as "), el("strong", "", local.username), document.createTextNode("."));
     } else {
-      who.textContent = "Offline world ready.";
+      localizeShellText(who, "Offline world ready.");
     }
     block.append(reveal(who, 420));
     if (local.state === "starting") actions.append(spinner(), badge("Starting"));
@@ -570,7 +570,7 @@ function menu(primary: HomeHost | null, feed: HomeFeed, focusJoin: () => void): 
     glyphWrap.append(glyph(item.glyph));
     const text = el("span", "tt-menu-text");
     text.append(localizeShellText(el("span", "tt-menu-label", item.label), item.label));
-    if (item.sub) text.append(el("span", "tt-menu-sub", item.sub));
+    if (item.sub) text.append(shellElement("span", "tt-menu-sub", item.sub));
     btn.append(diamond, text, glyphWrap);
     btn.addEventListener("click", () => item.onClick(btn));
     (index < waysCount ? waysGroup : placesGroup).append(reveal(btn, 800 + index * 55));
@@ -583,12 +583,14 @@ function menu(primary: HomeHost | null, feed: HomeFeed, focusJoin: () => void): 
 // lit gold while the device world runs, ember when it could not start,
 // pulsing while it wakes, unlit while it sleeps.
 function statusLine(): HTMLElement {
-  const { tone, text } = deviceStatusLine(state.local, state.appInfo?.version ?? "");
+  const local = state.local;
+  const version = state.appInfo?.version ?? "";
+  const { tone } = deviceStatusLine(local, version);
   const line = el("p", `tt-status tt-status-${tone}`);
   line.setAttribute("aria-live", "polite");
   const lamp = el("span", "tt-lamp");
   lamp.setAttribute("aria-hidden", "true");
-  line.append(lamp, document.createTextNode(text));
+  line.append(lamp, localizeShellComputed(el("span"), () => deviceStatusLine(local, version, formatShellText).text));
   return reveal(line, 1200);
 }
 
@@ -761,7 +763,7 @@ export function offlineToggle(rerender: () => void = renderHome): HTMLElement {
   btn.setAttribute("aria-pressed", String(on));
   const track = el("span", "track");
   track.append(el("span", "knob"));
-  btn.append(document.createTextNode("Hide offline"), track);
+  btn.append(shellElement("span", "", "Hide offline"), track);
   btn.addEventListener("click", () => {
     setHideOffline(!on);
     rerender();
@@ -777,7 +779,7 @@ function refreshButton(): HTMLElement {
     renderHome();
   }, state.feedRefreshing ? "spin" : "");
   btn.disabled = state.feedRefreshing;
-  return btn;
+  return localizeShellLabel(btn, "Refresh");
 }
 
 // Every table, the one on the title screen included: its slot is where it
@@ -788,7 +790,7 @@ function slots(feed: HomeFeed, primary: HomeHost | null): HTMLElement {
   const head = el("div", "tt-slots-head");
   const groups = buildGroups(feed, { hideOffline: hideOffline(), deviceName: DEVICE, now: Date.now() });
   const count = groups.reduce((total, group) => total + group.rows.length, 0);
-  head.append(el("h2", "tt-slots-eyebrow", count === 1 ? "Your table" : "Your tables"));
+  head.append(shellElement("h2", "tt-slots-eyebrow", count === 1 ? "Your table" : "Your tables"));
   const controls = el("div", "tt-slots-controls");
   controls.append(offlineToggle(), refreshButton());
   head.append(controls);
@@ -803,10 +805,10 @@ function slots(feed: HomeFeed, primary: HomeHost | null): HTMLElement {
   }
   if (drawn === 0) {
     const empty = el("p", "tt-slots-empty");
-    if (!state.feed) empty.append(spinner(), document.createTextNode(" Looking for your tables..."));
-    else if (feed.hosts.length === 0) empty.textContent = "Add a server or begin your world, and your tables gather here.";
-    else if (groups.length === 0) empty.textContent = "Every remote host is offline right now. Turn off Hide offline to see them.";
-    else empty.textContent = "No tables yet.";
+    if (!state.feed) empty.append(spinner(), shellElement("span", "", "Looking for your tables..."));
+    else if (feed.hosts.length === 0) localizeShellText(empty, "Add a server or begin your world, and your tables gather here.");
+    else if (groups.length === 0) localizeShellText(empty, "Every remote host is offline right now. Turn off Hide offline to see them.");
+    else localizeShellText(empty, "No tables yet.");
     section.append(empty);
   }
   if (feed.hosts.some((host) => host.kind === "tunnel" && host.status === "offline")) {
@@ -868,15 +870,15 @@ function joinPanel(): { panel: HTMLElement; focus: () => void } {
   const panel = el("section", "tt-join tt-panel");
   panel.id = "join";
   panel.dataset.tour = "home-invite";
-  panel.setAttribute("aria-label", "Join with a room code");
+  localizeShellLabel(panel, "Join with a room code");
   panel.append(
     ...brackets(),
-    el("h2", "tt-below-eyebrow", "Join by sigil"),
-    el("p", "tt-below-lede", "Enter a friend's room code. An invite link or a server address works too."),
+    shellElement("h2", "tt-below-eyebrow", "Join by sigil"),
+    shellElement("p", "tt-below-lede", "Enter a friend's room code. An invite link or a server address works too."),
   );
   const form = el("form", "tt-join-form");
   const sigil = el("label", "tt-sigil");
-  sigil.setAttribute("aria-label", "Room code");
+  localizeShellLabel(sigil, "Room code");
   const field = el("input", "tt-sigil-input");
   field.type = "text";
   field.autocapitalize = "characters";

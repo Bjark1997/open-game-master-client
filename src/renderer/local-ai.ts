@@ -1,10 +1,10 @@
-import { localizeShellText } from "./shell-language.js";
+import { formatShellText, localizeShellComputed, localizeShellPlaceholder, localizeShellText, shellText } from "./shell-language.js";
 // Story AI for the device world: what it plays with now, then who narrates
 // (no AI, OpenAI by key, an agent program, or a local model on this
 // machine), the guided local install with its progress, the optional image
 // stack, the OpenAI key form, and an agent's offer to paint too.
 import { backLink, formCard, intro, loadingScreen, show } from "./chrome.js";
-import { button, chip, el, icon, input } from "./dom.js";
+import { button, chip, el, icon, shellButton, shellElement, shellInput } from "./dom.js";
 import type { IconName } from "./dom.js";
 import { renderHome } from "./home.js";
 import { playLocal } from "./local.js";
@@ -37,7 +37,7 @@ function choice(
   const heading = el("span", "title");
   heading.append(localizeShellText(el("span", "", title), title));
   if (tag) heading.append(el("span", "tag", tag));
-  text.append(heading, el("span", "desc", desc));
+  text.append(heading, shellElement("span", "desc", desc));
   btn.append(text);
   if (onClick) btn.addEventListener("click", onClick);
   return btn;
@@ -53,8 +53,8 @@ function currentCard(summary: SavedAi["summary"] | null): HTMLElement | null {
   const head = el("div", "head");
   head.append(chip("sparkles"));
   const grow = el("div", "grow");
-  grow.append(el("div", "name", "Your world plays with"));
-  for (const line of [summary.story, summary.pictures, summary.narration]) grow.append(el("div", "detail", line));
+  grow.append(shellElement("div", "name", "Your world plays with"));
+  for (const line of [summary.story, summary.pictures, summary.narration]) grow.append(shellElement("div", "detail", line));
   head.append(grow);
   card.append(head);
   card.style.marginBottom = "1.25rem";
@@ -73,18 +73,19 @@ export function startGuidedSetup(): void {
 
 // What this computer can run, from the installer's hardware scan, asked
 // once per run of the app and said on the local door.
-let localFit: Promise<{ tag: string; desc: string } | null> | null = null;
+let localFit: Promise<{ hardware: HardwareInfo; tiers: LocalAiTier[] } | null> | null = null;
 
 function hintLocalFit(btn: HTMLButtonElement): void {
   localFit ??= window.odm
     .localAiScan()
-    .then((result) => (result.ok ? localAiFit(result.hardware, result.tiers) : null))
+    .then((result) => (result.ok ? { hardware: result.hardware, tiers: result.tiers } : null))
     .catch(() => null);
   void localFit.then((fit) => {
     if (!fit || !btn.isConnected) return;
-    const desc = btn.querySelector(".desc");
-    if (desc) desc.textContent = fit.desc;
-    if (fit.tag) btn.querySelector(".title")?.append(el("span", "tag", fit.tag));
+    const desc = btn.querySelector<HTMLElement>(".desc");
+    if (desc) localizeShellComputed(desc, () => localAiFit(fit.hardware, fit.tiers, formatShellText).desc);
+    const tag = localAiFit(fit.hardware, fit.tiers).tag;
+    if (tag) btn.querySelector(".title")?.append(shellElement("span", "tag", tag));
   });
 }
 
@@ -136,9 +137,11 @@ export function renderLocalAi(fromHome = false, aiStatus: LocalAiStatus | null =
     const local = choice(
       "cpu",
       "Local AI on this machine",
-      `Free and private: a guided install sized to your hardware. Needs at least ${LOCAL_AI_MINIMUM_GB} GB of graphics memory.`,
+      "Free and private: a guided install sized to your hardware. Needs at least {min} GB of graphics memory.",
       () => void startLocalAiFlow(),
     );
+    const desc = local.querySelector<HTMLElement>(".desc");
+    if (desc) localizeShellComputed(desc, () => formatShellText("Free and private: a guided install sized to your hardware. Needs at least {min} GB of graphics memory.", { min: LOCAL_AI_MINIMUM_GB }));
     hintLocalFit(local);
     choices.append(local);
   }
@@ -168,8 +171,8 @@ function speechCard(): HTMLElement | null {
   const head = el("div", "head");
   head.append(chip("mic"));
   const grow = el("div", "grow");
-  const detail = el("div", "detail", "Checking this world's speech-to-text...");
-  grow.append(el("div", "name", "Speech to text"), detail);
+  const detail = shellElement("div", "detail", "Checking this world's speech-to-text...");
+  grow.append(shellElement("div", "name", "Speech to text"), detail);
   head.append(grow);
   const actions = el("div", "actions");
   const bar = el("div", "progress");
@@ -181,14 +184,14 @@ function speechCard(): HTMLElement | null {
 
   let timer = 0;
   const paint = (speech: LocalSpeechStatus): void => {
-    detail.textContent = speechSummary(speech);
+    localizeShellComputed(detail, () => speechSummary(speech, formatShellText));
     const installing = speech.status === "installing";
     bar.hidden = !installing;
     fill.style.width = `${Math.max(3, Math.round(speech.progress * 100))}%`;
     actions.replaceChildren();
     if (!installing && speech.active !== "builtin" && speech.active !== "whisper") {
       actions.append(
-        button("secondary", speech.status === "error" ? "Try again" : "Install speech to text", (btn) => {
+        shellButton("secondary", speech.status === "error" ? "Try again" : "Install speech to text", (btn) => {
           btn.disabled = true;
           void odm.localSpeechInstall?.().then(apply);
         }, "download"),
@@ -205,7 +208,7 @@ function speechCard(): HTMLElement | null {
   const apply = (result: Awaited<ReturnType<NonNullable<typeof odm.localSpeechStatus>>>): void => {
     if (!card.isConnected && state.screenName !== "local-ai") return;
     if (result.ok) paint(result.speech);
-    else detail.textContent = result.error;
+    else localizeShellText(detail, result.error);
   };
   void odm.localSpeechStatus().then(apply);
   return card;
@@ -534,19 +537,19 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   }
   const keySaved = saved?.keySaved === true;
   const form = el("form");
-  const [keyLabel, keyField] = input("API key", "password");
-  keyField.placeholder = keySaved ? "Saved on this device. Blank keeps it." : "sk-...";
+  const [keyLabel, keyField] = shellInput("API key", "password");
+  localizeShellPlaceholder(keyField, keySaved ? "Saved on this device. Blank keeps it." : "sk-...");
   // No model is named by the app: both fields offer what the key lists, the
   // storyteller's filled with the catalog's pick once the list arrives.
-  const [modelLabel, modelField] = input("Game Master model", "text", saved?.model || "");
-  modelField.placeholder = "One of the models your key lists";
-  const [utilityLabel, utilityField] = input("Utility model (cheaper, for summaries)", "text", saved?.utilityModel || "");
-  utilityField.placeholder = "Blank uses the Game Master model";
+  const [modelLabel, modelField] = shellInput("Game Master model", "text", saved?.model || "");
+  localizeShellPlaceholder(modelField, "One of the models your key lists");
+  const [utilityLabel, utilityField] = shellInput("Utility model (cheaper, for summaries)", "text", saved?.utilityModel || "");
+  localizeShellPlaceholder(utilityField, "Blank uses the Game Master model");
   const listed = el("datalist");
   listed.id = "openai-models";
   modelField.setAttribute("list", listed.id);
   utilityField.setAttribute("list", listed.id);
-  const listing = el("p", "hint", keySaved ? "" : "Enter the key to see the models it can use.");
+  const listing = shellElement("p", "hint", keySaved ? "" : "Enter the key to see the models it can use.");
   // Fast for each role on its own: OpenAI's API is asked for it for any
   // named model, at the premium price, so a choice for the storyteller does
   // not spend it on every summary too.
@@ -567,14 +570,14 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   let ticket = 0;
   const listModels = (apiKey: string) => {
     const mine = (ticket += 1);
-    listing.textContent = "Listing the models your key can use…";
+    localizeShellText(listing, "Listing the models your key can use…");
     void window.odm
       .localAiModels(apiKey)
       .catch(() => ({ ok: false as const, error: "Your key's models could not be listed." }))
       .then((result) => {
         if (mine !== ticket || state.screenName !== "local-ai-openai") return;
         if (!result.ok) {
-          listing.textContent = result.error;
+          localizeShellText(listing, result.error);
           return;
         }
         listed.replaceChildren(
@@ -589,9 +592,9 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
           modelField.value = result.recommended;
           offerFast();
         }
-        listing.textContent = result.models.length
-          ? `Your key lists ${result.models.length} models that can tell the story. Pick one, or type another it serves.`
-          : "Your key lists no models that can tell the story.";
+        localizeShellComputed(listing, () => result.models.length
+          ? formatShellText("Your key lists {count} models that can tell the story. Pick one, or type another it serves.", { count: result.models.length })
+          : shellText("Your key lists no models that can tell the story."));
       });
   };
   keyField.addEventListener("change", () => {
@@ -600,10 +603,10 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   });
   if (keySaved) listModels("");
   const error = el("p", "error");
-  const submit = button("primary", "Save and play");
+  const submit = shellButton("primary", "Save and play");
   submit.type = "submit";
   submit.classList.add("block");
-  const scope = el(
+  const scope = shellElement(
     "p",
     "hint",
     "One key for this whole device: every campaign here uses it, new or old, for the story and for pictures.",
@@ -614,11 +617,11 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   const narrateBox = el("input");
   narrateBox.type = "checkbox";
   narrateBox.checked = saved?.summary ? /OpenAI's voices/.test(saved.summary.narration) : false;
-  narrateRow.append(narrateBox, el("span", "", "Read the story aloud with OpenAI's voices too (suggested; billed per passage)"));
+  narrateRow.append(narrateBox, shellElement("span", "", "Read the story aloud with OpenAI's voices too (suggested; billed per passage)"));
   // The cheaper helper model and the paid speed tiers are tuning: closed
   // until wanted, and the defaults work without them.
   const tuning = el("details", "tuning");
-  tuning.append(el("summary", "", "Optional tuning: helper model and speed"), utilityLabel, utilitySpeed.row, speed.row);
+  tuning.append(shellElement("summary", "", "Optional tuning: helper model and speed"), utilityLabel, utilitySpeed.row, speed.row);
   form.append(keyLabel, modelLabel, listed, listing, narrateRow, tuning, scope, error, submit);
   form.addEventListener("input", () => {
     openAiTouched = true;
@@ -626,12 +629,12 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (!modelField.value.trim()) {
-      error.textContent = "Choose the Game Master model from the ones your key lists.";
+      localizeShellText(error, "Choose the Game Master model from the ones your key lists.");
       modelField.focus();
       return;
     }
     submit.disabled = true;
-    error.textContent = "";
+    localizeShellText(error, "");
     const setup: AiSetup = {
       choice: "openai",
       apiKey: keyField.value.trim(),
