@@ -2,7 +2,8 @@
 // left rail from 1100 px up (the CSS decides which; this file only fills
 // it and tracks open or closed). It holds the profile, the Hosts list that
 // replaced the old server-list screen, and the doors to everything else.
-import { el, icon, iconButton, statusDot } from "./dom.js";
+import { el, icon, iconButton, shellElement, statusDot } from "./dom.js";
+import { formatShellText, localizeShellComputed, localizeShellLabel, localizeShellTitle } from "./shell-language.js";
 import { hostStatusLabel, relativeTime } from "../shared/home-view-logic.js";
 import { renderHelp } from "./help.js";
 import { renderLocalAi } from "./local-ai.js";
@@ -17,7 +18,7 @@ const drawer = el("aside", "drawer");
 const scrim = el("div", "scrim");
 
 export function createDrawer(): { drawer: HTMLElement; scrim: HTMLElement } {
-  drawer.setAttribute("aria-label", "Navigation");
+  localizeShellLabel(drawer, "Navigation", false);
   scrim.addEventListener("click", () => closeDrawer());
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeDrawer();
@@ -71,9 +72,9 @@ function profile(): HTMLElement {
   wrap.append(el("span", "avatar", (name || "?").slice(0, 1).toUpperCase()));
   const text = el("div", "grow");
   if (state.local.state === "unavailable") {
-    text.append(el("div", "name", "No device world"), el("div", "detail", "Connect to a server to play"));
+    text.append(shellElement("div", "name", "No device world"), shellElement("div", "detail", "Connect to a server to play"));
   } else {
-    text.append(el("div", "name", name || "Adventurer"), el("div", "detail", "On this device"));
+    text.append(name ? el("div", "name", name) : shellElement("div", "name", "Adventurer"), shellElement("div", "detail", "On this device"));
   }
   wrap.append(text);
   return wrap;
@@ -88,7 +89,7 @@ function navItem(
   const btn = el("button", "nav-item");
   btn.type = "button";
   if (tour) btn.dataset.tour = tour;
-  btn.append(icon(iconName), el("span", "grow", label));
+  btn.append(icon(iconName), shellElement("span", "grow", label));
   btn.addEventListener("click", () => {
     closeDrawer();
     onClick(btn);
@@ -98,8 +99,8 @@ function navItem(
 
 function hostRow(
   iconName: Parameters<typeof icon>[0],
-  label: string,
-  detail: string,
+  label: HTMLElement,
+  detail: HTMLElement,
   status: string,
   onClick: (btn: HTMLButtonElement) => void,
 ): { row: HTMLElement; main: HTMLButtonElement } {
@@ -108,10 +109,10 @@ function hostRow(
   main.type = "button";
   main.append(icon(iconName));
   const text = el("span", "grow");
-  text.append(el("span", "name", label));
-  if (detail) text.append(el("span", "detail", detail));
+  text.append(label);
+  if (detail.textContent) text.append(detail);
   main.append(text, statusDot(status));
-  main.title = hostStatusLabel({ status } as HomeHost);
+  localizeShellTitle(main, hostStatusLabel({ status } as HomeHost));
   main.addEventListener("click", () => {
     closeDrawer();
     onClick(main);
@@ -123,41 +124,44 @@ function hostRow(
 function serverRow(server: ServerSummary): HTMLElement {
   const host = feedHost(server.id);
   const status = host?.status ?? (server.hasToken ? "offline" : "needsLogin");
-  let detail = server.username;
-  if (host && host.status !== "online" && host.lastSeenAt) {
-    detail += ` · last seen ${relativeTime(host.lastSeenAt, Date.now())}`;
-  }
-  const { row } = hostRow("server", server.name || server.origin, detail, status, (btn) =>
+  const detail = localizeShellComputed(el("span", "detail"), () => {
+    if (!host || host.status === "online" || !host.lastSeenAt) return server.username;
+    const seen = formatShellText("last seen {time}", { time: relativeTime(host.lastSeenAt, Date.now(), (key, values = {}) => formatShellText(key, values)) });
+    return `${server.username} · ${seen}`;
+  });
+  const { row } = hostRow("server", el("span", "name", server.name || server.origin), detail, status, (btn) =>
     void connectServer(server, btn),
   );
   // Icon only: a word here squeezes the host name out of a 240 px rail.
   // Deleting the account there needs a live session; without one the
   // button explains itself on hover and the sign-in path is the row itself.
-  const remove = iconButton(
+  const removeLabel = server.hasToken ? "Delete my account on this server" : "Sign in first to delete your account here";
+  const remove = localizeShellLabel(iconButton(
     "trash",
-    server.hasToken ? "Delete my account on this server" : "Sign in first to delete your account here",
+    removeLabel,
     () => {
       closeDrawer();
       renderDeleteAccount(server);
     },
     "forget",
-  );
+  ), removeLabel);
   remove.disabled = !server.hasToken;
   row.append(remove);
-  row.append(iconButton("close", "Forget this server", () => void forgetServer(server), "forget"));
+  row.append(localizeShellLabel(iconButton("close", "Forget this server", () => void forgetServer(server), "forget"), "Forget this server"));
   return row;
 }
 
 function hosts(): HTMLElement {
   const wrap = el("div", "drawer-hosts");
   wrap.dataset.tour = "hosts";
-  wrap.append(el("div", "drawer-eyebrow", "Hosts"));
+  wrap.append(shellElement("div", "drawer-eyebrow", "Hosts"));
   if (state.local.state !== "unavailable") {
-    const detail = state.local.username || (state.local.firstRun ? "Not started yet" : "");
+    const detail = state.local.username ? el("span", "detail", state.local.username)
+      : shellElement("span", "detail", state.local.firstRun ? "Not started yet" : "");
     wrap.append(
       // The world's home is the app's: tapping it makes it the host the
       // title screen's menu opens on, and wakes it.
-      hostRow(isAndroid ? "globe" : "monitor", DEVICE, detail, localDotStatus(), (btn) => {
+      hostRow(isAndroid ? "globe" : "monitor", shellElement("span", "name", DEVICE), detail, localDotStatus(), (btn) => {
         if (!state.local.firstRun) setPreferredHost("local");
         void playLocal(btn);
       }).row,
@@ -178,7 +182,7 @@ function legal(): HTMLElement {
     ["Privacy policy", "https://opengamemaster.com/privacy/"],
     ["Terms", "https://opengamemaster.com/terms/"],
   ] as const) {
-    const link = el("a", "", label);
+    const link = shellElement("a", "", label);
     link.href = href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";

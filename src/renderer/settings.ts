@@ -21,7 +21,7 @@ import { offlineToggle, renderHome } from "./home.js";
 import { GUIDE_URL, renderHelp } from "./help.js";
 import { openLocal, shareRow } from "./local.js";
 import { renderLocalAi } from "./local-ai.js";
-import { formatShellText, localizeShellLabel, localizeShellText } from "./shell-language.js";
+import { formatShellText, localizeShellComputed, localizeShellLabel, localizeShellText, shellText } from "./shell-language.js";
 import { DEVICE, isAndroid, refresh, refreshFeed, state } from "./state.js";
 import { PAD_LEGEND, deckStatusLine, type DeckChoice } from "../shared/deck.js";
 import { describePreview, formatBytes, type WorldPreview } from "../shared/world-transfer.js";
@@ -307,12 +307,15 @@ function transferNote(note: TransferNote): HTMLElement[] {
       const line = el("p", "hint memory-working");
       transfer.phaseText = document.createTextNode(` ${transfer.phase || (note.action === "export" ? "Packing your world" : "Opening the file")}...`);
       line.append(spinner(), transfer.phaseText);
-      return [line, el("p", "hint", "Keep the app open until this finishes.")];
+      return [line, shellElement("p", "hint", "Keep the app open until this finishes.")];
     }
     case "saved":
       return [
-        el("p", "hint", `Saved to ${note.file} (${formatBytes(note.bytes)}).`),
-        el("p", "hint", "Anyone holding the file can read the campaigns in it, so keep it somewhere private."),
+        localizeShellComputed(el("p", "hint"), () => formatShellText("Saved to {file} ({size}).", {
+          file: note.file,
+          size: formatBytes(note.bytes),
+        })),
+        shellElement("p", "hint", "Anyone holding the file can read the campaigns in it, so keep it somewhere private."),
       ];
     case "confirm": {
       const replace = button("primary", "Replace my world", () => void commitWorld(), "upload");
@@ -320,18 +323,22 @@ function transferNote(note: TransferNote): HTMLElement[] {
       const actions = el("div", "transfer-actions");
       actions.append(replace, cancel);
       const lines = [
-        el("p", "", `Replace your world with this one? ${describePreview(note.preview)}`),
-        el("p", "hint", "Everything in your world now is replaced. It stays on this device, set aside, until your next import."),
+        shellElement("p", "", "Replace your world with this one?"),
+        el("p", "hint", describePreview(note.preview)),
+        shellElement("p", "hint", "Everything in your world now is replaced. It stays on this device, set aside, until your next import."),
       ];
       if (isGameShowing()) {
         replace.disabled = true;
-        lines.push(el("p", "hint warn", "Leave the table first: the world restarts to take the new one in."));
+        lines.push(shellElement("p", "hint warn", "Leave the table first: the world restarts to take the new one in."));
       }
       return [...lines, actions];
     }
     case "imported":
       return [
-        el("p", "hint", `Your world is in place, and you play as ${note.owner}. If it used an AI key, enter it again in Story AI.`),
+        localizeShellComputed(el("p", "hint"), () => formatShellText(
+          "Your world is in place, and you play as {owner}. If it used an AI key, enter it again in Story AI.",
+          { owner: note.owner },
+        )),
       ];
     case "error":
       return [el("p", "error tt-shake", note.message)];
@@ -540,7 +547,7 @@ function troubleNote(note: TroubleNote): HTMLElement[] {
       return [];
     case "working": {
       const line = el("p", "hint memory-working");
-      line.append(spinner(), document.createTextNode(` ${note.what}...`));
+      line.append(spinner(), localizeShellComputed(el("span"), () => ` ${shellText(note.what)}...`));
       return [line];
     }
     case "done":
@@ -548,7 +555,8 @@ function troubleNote(note: TroubleNote): HTMLElement[] {
     case "error":
       return [el("p", "error tt-shake", note.message)];
     case "reset-confirm": {
-      const [label, field] = input(`Type ${RESET_PHRASE} to confirm`, "text");
+      const [label, field] = input("", "text");
+      label.prepend(localizeShellComputed(el("span"), () => formatShellText("Type {phrase} to confirm", { phrase: RESET_PHRASE })));
       const go = button("quiet danger", "Set aside and restart", () => void resetApp(field.value), "trash");
       go.disabled = true;
       field.addEventListener("input", () => {
@@ -558,8 +566,8 @@ function troubleNote(note: TroubleNote): HTMLElement[] {
       const actions = el("div", "transfer-actions");
       actions.append(go, keep);
       return [
-        el("p", "", "Set aside everything this app keeps on this computer, and restart it empty?"),
-        el(
+        shellElement("p", "", "Set aside everything this app keeps on this computer, and restart it empty?"),
+        shellElement(
           "p",
           "hint",
           "Your world and its key, installed worlds, pictures and narration, saved servers and sign-ins all go. Nothing is deleted: they wait in a dated folder beside the app's data folder until you remove it yourself, and the README says how to bring them back. Local AI engines you installed stay.",
@@ -655,7 +663,7 @@ function troubleshootingSection(): HTMLElement | null {
   const add = (label: string, control: HTMLButtonElement, hint = ""): void => {
     buttons.push(control);
     const line = row(label, control);
-    if (hint) line.append(el("p", "hint", hint));
+    if (hint) line.append(shellElement("p", "hint", hint));
     body.append(line);
   };
   if (bridge.localVerify) {
