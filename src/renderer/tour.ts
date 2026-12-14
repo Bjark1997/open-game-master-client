@@ -12,8 +12,9 @@ import {
   type ResolvedStep,
   type TourStep,
 } from "../shared/tour-logic.js";
-import { button, el, iconButton } from "./dom.js";
+import { el, iconButton, shellButton, shellElement } from "./dom.js";
 import { closeDrawer, drawerElement, isDrawerOpen, openDrawer } from "./drawer.js";
+import { formatShellText, localizeShellComputed, localizeShellLabel } from "./shell-language.js";
 import { isAndroid, state } from "./state.js";
 
 export const APP_TOUR_ID = "app";
@@ -157,16 +158,18 @@ function fillCard(tour: ActiveTour): void {
   if (!resolved) return;
   const last = tour.index === tour.steps.length - 1;
   const head = el("div", "tour-head");
-  head.append(el("span", "eyebrow", `${tour.index + 1} of ${tour.steps.length}`));
-  head.append(iconButton("close", "End the tour", () => endTour(), "tour-close"));
+  const index = tour.index + 1;
+  head.append(localizeShellComputed(el("span", "eyebrow"), () =>
+    formatShellText("{index} of {total}", { index, total: tour.steps.length })));
+  head.append(localizeShellLabel(iconButton("close", "End the tour", () => endTour(), "tour-close"), "End the tour"));
   const actions = el("div", "tour-actions");
-  if (tour.index > 0) actions.append(button("quiet", "Back", () => step(-1)));
-  const next = button("primary", last ? "Done" : "Next", () => step(1), last ? undefined : "chevronRight");
+  if (tour.index > 0) actions.append(shellButton("quiet", "Back", () => step(-1)));
+  const next = shellButton("primary", last ? "Done" : "Next", () => step(1), last ? undefined : "chevronRight");
   actions.append(next);
   tour.card.replaceChildren(
     head,
-    el("h3", "", resolved.step.title),
-    el("p", "tour-body", resolved.body),
+    shellElement("h3", "", resolved.step.title),
+    shellElement("p", "tour-body", resolved.body),
     actions,
   );
   next.focus({ preventScroll: true });

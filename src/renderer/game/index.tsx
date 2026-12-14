@@ -22,6 +22,7 @@ import { useSyncExternalStore } from "preact/compat";
 import { applyTheme, readThemeChoice, setThemePanelOpen } from "@/lib/theme-mode";
 import { applyLocale, readLocaleChoice, resolveLocale, writeLocaleChoice, type LocaleChoice } from "@/lib/locale";
 import { loadCatalog } from "@/lib/i18n/catalog-loader";
+import { isLocale } from "@/lib/i18n/translate";
 
 installAutoFocus();
 
@@ -46,20 +47,15 @@ window.matchMedia?.("(prefers-color-scheme: light)").addEventListener("change", 
   if (readThemeChoice() === "auto") applyTheme();
 });
 
-// The reader's language (server 0.37.1's French interface, and the Spanish
-// and German ones after it): the server's root layout resolves it and loads
-// that language's catalog for its pages, and the apps never load that layout.
-// Here the device's own choice (Settings > Language, else the language of a
-// French, Spanish or German host, which its capabilities carry, else the
-// system's languages) is applied to <html lang>, and the reader's catalog is
-// fetched from the bundle at start, so the first screen is not English for
-// the moment it takes. The screens switch over by themselves when it lands
-// (the server's src/lib/locale.tsx). A server older than the French
-// interface has neither module, and the build names the missing one.
+// The app loads the same reader catalog as the server's root layout.
+// Its locale store applies the saved preference or automatic language to
+// <html lang>, which also keeps the shell in sync.
 applyLocale();
 void loadCatalog(resolveLocale(readLocaleChoice())).then(applyLocale);
 
 async function setAppLocaleChoice(choice: LocaleChoice): Promise<void> {
+  // A developer build may still use server sources from before this locale.
+  if (choice !== "auto" && !isLocale(choice)) throw new Error("This game bundle does not support that language.");
   writeLocaleChoice(choice);
   // The launcher has no mounted useT() consumer to request this catalog.
   await loadCatalog(resolveLocale(choice));

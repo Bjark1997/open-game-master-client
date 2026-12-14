@@ -5,13 +5,29 @@
 // next/font; the apps carry their own copies so a packaged app needs no
 // network for its type.
 export const FONT_PACKAGES = {
-  "@fontsource/cinzel": ["cinzel-latin-400-normal.woff2", "cinzel-latin-600-normal.woff2", "cinzel-latin-700-normal.woff2"],
-  "@fontsource-variable/ysabeau-office": ["ysabeau-office-latin-wght-normal.woff2", "ysabeau-office-latin-wght-italic.woff2"],
+  "@fontsource/cinzel": [
+    "cinzel-latin-400-normal.woff2",
+    "cinzel-latin-ext-400-normal.woff2",
+    "cinzel-latin-600-normal.woff2",
+    "cinzel-latin-ext-600-normal.woff2",
+    "cinzel-latin-700-normal.woff2",
+    "cinzel-latin-ext-700-normal.woff2",
+  ],
+  "@fontsource-variable/ysabeau-office": [
+    "ysabeau-office-latin-wght-normal.woff2",
+    "ysabeau-office-latin-ext-wght-normal.woff2",
+    "ysabeau-office-latin-wght-italic.woff2",
+    "ysabeau-office-latin-ext-wght-italic.woff2",
+  ],
   "@fontsource/source-serif-4": [
     "source-serif-4-latin-400-normal.woff2",
+    "source-serif-4-latin-ext-400-normal.woff2",
     "source-serif-4-latin-400-italic.woff2",
+    "source-serif-4-latin-ext-400-italic.woff2",
     "source-serif-4-latin-600-normal.woff2",
+    "source-serif-4-latin-ext-600-normal.woff2",
     "source-serif-4-latin-600-italic.woff2",
+    "source-serif-4-latin-ext-600-italic.woff2",
   ],
 };
 export const FONT_FILES = Object.values(FONT_PACKAGES).flat();

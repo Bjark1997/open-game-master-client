@@ -1,4 +1,4 @@
-import { shellButton } from "./dom.js";
+import { shellButton, shellElement } from "./dom.js";
 // The frame around every screen: the topbar with its hamburger and brand,
 // the page column screens render into, the back link, intro block and form
 // card, the invite banner, and the footer with the updater controls.
@@ -6,7 +6,7 @@ import type { UpdateStatus } from "../shared/types";
 import { brandMark, button, chip, el, icon, iconButton, spinner } from "./dom.js";
 import { renderDrawer, toggleDrawer } from "./drawer.js";
 import { setAppLanguage, unmountGame } from "./game-screen.js";
-import { APP_LANGUAGES, appLanguage, isAppLanguageChoice, localizeShellLabel, localizeShellText, readAppLanguageChoice, shellText, syncShellLanguage } from "./shell-language.js";
+import { APP_LANGUAGES, appLanguage, formatShellText, isAppLanguageChoice, localizeShellComputed, localizeShellLabel, localizeShellText, readAppLanguageChoice, shellText, syncShellLanguage } from "./shell-language.js";
 import { showShellToast } from "./toast.js";
 import { renderHelp } from "./help.js";
 import { renderHome } from "./home.js";
@@ -60,7 +60,7 @@ function padHint(glyph: string | SVGSVGElement, label: string): HTMLElement {
   const hint = el("span", "pad-hint");
   const mark = el("span", "pad-glyph");
   mark.append(glyph);
-  hint.append(mark, document.createTextNode(label));
+  hint.append(mark, shellElement("span", "", label));
   return hint;
 }
 
@@ -187,7 +187,7 @@ export function showOverlay(name: "settings" | "help", ...nodes: (HTMLElement | 
   previous?.remove();
   const sheet = el("div", `overlay ${name}`);
   sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-label", name === "settings" ? "Settings" : "User guide");
+  localizeShellLabel(sheet, name === "settings" ? "Settings" : "User guide", false);
   const panel = el("section", "screen mid overlay-panel");
   panel.append(...nodes.filter((node): node is HTMLElement => node !== null));
   sheet.append(panel);
@@ -261,14 +261,18 @@ export function backLink(label: string, target: () => void): HTMLButtonElement {
 // Title block for the focused screens: the closed book over a heading in
 // the title screen's extruded gold, the way the server's pages greet a
 // visitor.
-export function intro(title: string, subtitle: string): HTMLElement {
+export function intro(title: string | (() => string), subtitle: string | (() => string)): HTMLElement {
   const wrap = el("div", "intro");
   wrap.append(brandMark(true));
   const text = el("div");
   const heading = el("h1");
-  heading.append(localizeShellText(el("span", "gold-face", title), title));
+  const face = el("span", "gold-face");
+  heading.append(typeof title === "string" ? localizeShellText(face, title) : localizeShellComputed(face, title));
   text.append(heading);
-  if (subtitle) text.append(localizeShellText(el("p", "sub"), subtitle));
+  if (subtitle) {
+    const detail = el("p", "sub");
+    text.append(typeof subtitle === "string" ? localizeShellText(detail, subtitle) : localizeShellComputed(detail, subtitle));
+  }
   wrap.append(text);
   return wrap;
 }
@@ -286,14 +290,15 @@ export function joinBanner(): HTMLElement | null {
   banner.append(chip("link"));
   const grow = el("div", "grow");
   if (intent.code) {
-    grow.append(el("div", "detail", "You were invited to a campaign"));
+    grow.append(shellElement("div", "detail", "You were invited to a campaign"));
     const line = el("div");
-    line.append(el("span", "code", intent.code), el("span", "detail", `  on ${intent.origin}`));
+    line.append(el("span", "code", intent.code), localizeShellComputed(el("span", "detail"), () =>
+      formatShellText("  on {origin}", { origin: intent.origin })));
     grow.append(line);
   } else {
     // A scanned server address: there is no room to join, only a server to
     // add, and the form below already holds its address.
-    grow.append(el("div", "detail", "Adding a server"), el("div", "", intent.origin));
+    grow.append(shellElement("div", "detail", "Adding a server"), el("div", "", intent.origin));
   }
   banner.append(grow);
   return banner;
@@ -301,7 +306,7 @@ export function joinBanner(): HTMLElement | null {
 
 export function loadingScreen(title: string, detail: string): HTMLElement {
   const wrap = el("div", "loading");
-  wrap.append(spinner(true), el("h2", "", title), el("p", "sub", detail));
+  wrap.append(spinner(true), shellElement("h2", "", title), shellElement("p", "sub", detail));
   return wrap;
 }
 

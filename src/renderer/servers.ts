@@ -1,4 +1,4 @@
-import { localizeShellPlaceholder } from "./shell-language.js";
+import { currentShellLanguage, formatShellText, localizeShellComputed, localizeShellPlaceholder, shellText } from "./shell-language.js";
 import { shellButton, shellElement, shellInput } from "./dom.js";
 // Remote servers: adding one, signing in or registering, connecting and
 // forgetting, plus the error screen every flow falls back to. The
@@ -8,7 +8,7 @@ import { CODE_SHAPE, insecureRemoteOrigin, parseRoomCode } from "../shared/deep-
 import { joinFormShape } from "../shared/join-form.js";
 import { landingPath } from "../shared/open-path.js";
 import { backLink, formCard, intro, joinBanner, show } from "./chrome.js";
-import { button, el, input } from "./dom.js";
+import { el } from "./dom.js";
 import { tryOpenNative } from "./game-screen.js";
 import { submitJoin } from "./submit-join.js";
 import { forgetObjectUrls } from "./game/object-urls.js";
@@ -18,8 +18,8 @@ import type { ServerProbe, ServerSummary } from "../shared/types";
 
 export function renderError(message: string): void {
   state.screenName = "error";
-  const card = formCard(el("h2", "", "Something went wrong"), el("p", "sub", message));
-  card.append(button("secondary", "Back", () => void refresh().then(() => renderHome()), "arrowLeft"));
+  const card = formCard(shellElement("h2", "", "Something went wrong"), el("p", "sub", message));
+  card.append(shellButton("secondary", "Back", () => void refresh().then(() => renderHome()), "arrowLeft"));
   show("narrow", intro("A snag on the road", ""), card);
 }
 
@@ -32,8 +32,8 @@ export async function forgetServer(server: ServerSummary): Promise<void> {
 
 function longDate(iso: string): string {
   const when = new Date(iso);
-  if (Number.isNaN(when.getTime())) return "the server's due date";
-  return when.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  if (Number.isNaN(when.getTime())) return shellText("the server's due date");
+  return when.toLocaleDateString(currentShellLanguage(), { year: "numeric", month: "long", day: "numeric" });
 }
 
 // Deleting the player's account on one server, from the shell itself. The
@@ -43,11 +43,11 @@ export function renderDeleteAccount(server: ServerSummary): void {
   state.screenName = "delete-account";
   const name = server.name || server.origin;
   const form = el("form");
-  const [passLabel, passField] = input("Your password", "password");
+  const [passLabel, passField] = shellInput("Your password", "password");
   passField.autocomplete = "current-password";
-  const [confirmLabel, confirmField] = input('Type DELETE to confirm', "text");
+  const [confirmLabel, confirmField] = shellInput("Type DELETE to confirm", "text");
   const error = el("p", "error");
-  const submit = button("primary", "Delete my account", undefined, "trash");
+  const submit = shellButton("primary", "Delete my account", undefined, "trash");
   submit.type = "submit";
   submit.classList.add("block");
   submit.disabled = true;
@@ -55,13 +55,12 @@ export function renderDeleteAccount(server: ServerSummary): void {
     submit.disabled = confirmField.value.trim() !== "DELETE";
   });
   form.append(
-    el(
-      "p",
-      "sub",
-      `This deletes ${server.username} on ${name}: the campaigns you created there, your characters and your pictures. The server signs you out everywhere and erases the account after its grace period; signing in before then keeps it.`,
-    ),
+    localizeShellComputed(el("p", "sub"), () => formatShellText(
+      "This deletes {username} on {host}: the campaigns you created there, your characters and your pictures. The server signs you out everywhere and erases the account after its grace period; signing in before then keeps it.",
+      { username: server.username, host: name },
+    )),
     passLabel,
-    el("p", "hint", "Leave blank if you only ever sign in there with Discord."),
+    shellElement("p", "hint", "Leave blank if you only ever sign in there with Discord."),
     confirmLabel,
     error,
     submit,
@@ -82,26 +81,24 @@ export function renderDeleteAccount(server: ServerSummary): void {
         await refresh();
         const { deletion } = result;
         const card = formCard(
-          el("h2", "", deletion.purged ? "Account deleted" : "Deletion scheduled"),
-          el(
-            "p",
-            "sub",
+          shellElement("h2", "", deletion.purged ? "Account deleted" : "Deletion scheduled"),
+          localizeShellComputed(el("p", "sub"), () =>
             deletion.purged
-              ? `Your account on ${name} and everything it owned are gone.`
-              : `${name} will erase your account on ${longDate(deletion.dueAt)}. You are signed out there. To keep it, sign in again before then and choose "Keep my account".`,
+              ? formatShellText("Your account on {host} and everything it owned are gone.", { host: name })
+              : formatShellText('{host} will erase your account on {date}. You are signed out there. To keep it, sign in again before then and choose "Keep my account".', { host: name, date: longDate(deletion.dueAt) }),
           ),
         );
         card.append(
-          button("secondary", "Forget this server", () => void forgetServer(server), "close"),
-          button("primary", "Home", () => renderHome(), "arrowLeft"),
+          shellButton("secondary", "Forget this server", () => void forgetServer(server), "close"),
+          shellButton("primary", "Home", () => renderHome(), "arrowLeft"),
         );
-        show("narrow", intro(name, hostOfOrigin(server.origin)), card);
+        show("narrow", intro(() => name, () => hostOfOrigin(server.origin)), card);
       });
   });
   show(
     "narrow",
     backLink("Home", () => renderHome()),
-    intro("Delete account", `${server.username} on ${name}`),
+    intro("Delete account", () => formatShellText("{username} on {host}", { username: server.username, host: name })),
     formCard(form),
   );
   passField.focus();
@@ -217,7 +214,7 @@ export async function openTyped(raw: string): Promise<string> {
   // stopped sharing.
   const typed = raw.trim();
   if (CODE_SHAPE.test(typed.toUpperCase()) || parseRoomCode(typed)) {
-    return "No table answers to that code: no world is sharing it right now, and none of the servers you are signed in to has it. Check the code, or ask its host to open their world and try again.";
+    return shellText("No table answers to that code: no world is sharing it right now, and none of the servers you are signed in to has it. Check the code, or ask its host to open their world and try again.");
   }
   const result = await window.odm.probeServer(raw);
   if (result.ok && (await window.odm.openInviteLink(result.probe.origin))) return "";
@@ -280,9 +277,9 @@ function authTabs(
     return null;
   }
   const tabs = el("div", "tabs");
-  const loginTab = el("button", active === "login" ? "active" : "", "Sign in");
+  const loginTab = shellElement("button", active === "login" ? "active" : "", "Sign in");
   loginTab.type = "button";
-  const registerTab = el("button", active === "register" ? "active" : "", "Create account");
+  const registerTab = shellElement("button", active === "register" ? "active" : "", "Create account");
   registerTab.type = "button";
   loginTab.addEventListener("click", () => renderAuth(probe, "login", username));
   registerTab.addEventListener("click", () => renderAuth(probe, "register", username));
@@ -322,37 +319,36 @@ export function renderAuth(
     hasRoomCode: !!state.joinIntent?.code,
   });
   const byRoomCode = mode === "register" && !shape.password;
-  const [userLabel, userField] = input(
+  const [userLabel, userField] = shellInput(
     byRoomCode ? "Your name at this table" : "Username",
     "text",
     reseat ? "" : presetUsername,
   );
   userField.autocomplete = "username";
-  const [passLabel, passField] = input("Password", "password");
+  const [passLabel, passField] = shellInput("Password", "password");
   passField.autocomplete = mode === "login" ? "current-password" : "new-password";
   // Said before anything is typed: a public server on plain http.
   if (insecureRemoteOrigin(probe.origin)) {
     form.append(
-      el(
-        "p",
-        "hint warn",
-        `${new URL(probe.origin).host} is not using HTTPS, so your ${shape.password ? "password, " : ""}sign-in and game cross the internet unencrypted. Ask whoever runs it for an https:// address if they have one.`,
-      ),
+      localizeShellComputed(el("p", "hint warn"), () => formatShellText(
+        "{host} is not using HTTPS, so your {password}sign-in and game cross the internet unencrypted. Ask whoever runs it for an https:// address if they have one.",
+        { host: new URL(probe.origin).host, password: shape.password ? shellText("password, ") : "" },
+      )),
     );
   }
   form.append(userLabel);
   if (shape.password) form.append(passLabel);
   let inviteField: HTMLInputElement | null = null;
   if (shape.accountInvite) {
-    const [inviteLabel, field] = input("Account invite code", "text");
+    const [inviteLabel, field] = shellInput("Account invite code", "text");
     field.placeholder = "ODM-XXXXXXXXXX";
     inviteField = field;
     form.append(inviteLabel);
-    form.append(el("p", "hint", "This server is invite-only. Ask whoever runs it for a code."));
+    form.append(shellElement("p", "hint", "This server is invite-only. Ask whoever runs it for a code."));
   }
   let setupField: HTMLInputElement | null = null;
   if (claiming) {
-    const [setupLabel, field] = input("Setup code", "text");
+    const [setupLabel, field] = shellInput("Setup code", "text");
     field.placeholder = "XXXX-XXXX-XXXX-XXXX";
     field.autocomplete = "off";
     field.autocapitalize = "characters";
@@ -361,7 +357,7 @@ export function renderAuth(
     setupField = field;
     form.append(setupLabel);
     form.append(
-      el(
+      shellElement(
         "p",
         "hint",
         "This server has no accounts yet. The first one becomes its admin and needs the one-time setup code printed in the server's log.",
@@ -371,11 +367,10 @@ export function renderAuth(
   const error = el("p", "error");
   if (reseat) {
     form.prepend(
-      el(
-        "p",
-        "hint",
-        `Your seat at ${name} could not be reopened (the host may have removed it, or the app lost the key it kept). Join again with a name; your old character stays with the host, who can hand it back or clear it.`,
-      ),
+      localizeShellComputed(el("p", "hint"), () => formatShellText(
+        "Your seat at {host} could not be reopened (the host may have removed it, or the app lost the key it kept). Join again with a name; your old character stays with the host, who can hand it back or clear it.",
+        { host: name },
+      )),
     );
   }
   if (byRoomCode && !state.joinIntent?.code) {
@@ -383,14 +378,14 @@ export function renderAuth(
     // player at, and the server refuses. Say that here rather than after
     // the player has typed a name.
     form.append(
-      el(
+      shellElement(
         "p",
         "hint",
         "This world only admits people with a room code. Open it with the code its host read out and you will be seated at that table.",
       ),
     );
   }
-  const submit = button("primary", shape.submit);
+  const submit = shellButton("primary", shape.submit);
   submit.type = "submit";
   submit.classList.add("block");
   form.append(error, submit);
@@ -434,7 +429,7 @@ export function renderAuth(
   // open. The password form stays underneath for everyone else.
   const leading: (HTMLElement | null)[] = [];
   if (probe.discord && !claiming) {
-    const discord = button(
+    const discord = shellButton(
       "secondary",
       "Sign in with Discord",
       (btn) => {
@@ -451,17 +446,18 @@ export function renderAuth(
       "discord",
     );
     discord.classList.add("block");
-    leading.push(discord, el("div", "divider", "or with a password"));
+    leading.push(discord, shellElement("div", "divider", "or with a password"));
   }
   const notes: HTMLElement[] = [];
   if (probe.signupMode === "closed" && mode === "login") {
-    notes.push(el("p", "hint center", "This server is not accepting new accounts."));
+    notes.push(shellElement("p", "hint center", "This server is not accepting new accounts."));
   }
-  const subtitle = `${probe.origin}${probe.version ? `, server ${probe.version}` : ""}`;
   show(
     "narrow",
     backLink("Back", () => renderAdd(probe.origin)),
-    intro(name, subtitle),
+    intro(() => name, () => probe.version
+      ? formatShellText("{origin}, server {version}", { origin: probe.origin, version: probe.version })
+      : probe.origin),
     joinBanner(),
     formCard(...leading, claiming ? null : authTabs(probe, mode, presetUsername), form, ...notes),
   );

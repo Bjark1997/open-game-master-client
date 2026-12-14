@@ -1,12 +1,12 @@
-import { localizeShellPlaceholder } from "./shell-language.js";
-import { shellButton, shellInput } from "./dom.js";
+import { formatShellText, localizeShellComputed, localizeShellPlaceholder, localizeShellText, shellText } from "./shell-language.js";
+import { shellButton, shellElement, shellInput } from "./dom.js";
 // The device world: entering it (which starts it), the first-run name and
 // the account screens, and the share row that shows the world's public
 // address and the switch for it.
 import { hostCodeFromOrigin } from "../shared/deep-link.js";
 import { encodeQr, qrSvg } from "../shared/qr.js";
 import { backLink, formCard, intro, show } from "./chrome.js";
-import { badge, button, copyText, el, input, spinner } from "./dom.js";
+import { badge, copyText, el, spinner } from "./dom.js";
 import { tryOpenNativeLocal } from "./game-screen.js";
 import { renderHome } from "./home.js";
 import { startGuidedSetup } from "./local-ai.js";
@@ -62,13 +62,13 @@ export async function playLocal(btn: HTMLButtonElement | null, path = ""): Promi
 
 function renderLocalTrouble(message: string, path: string): void {
   state.screenName = "local-trouble";
-  const again = button("primary", "Try again", (btn) => void playLocal(btn, path), "play");
+  const again = shellButton("primary", "Try again", (btn) => void playLocal(btn, path), "play");
   again.classList.add("block");
   show(
     "narrow",
     backLink("Home", () => void refresh().then(() => renderHome())),
     intro("Your world did not open", ""),
-    formCard(el("p", "sub", message || "Your world did not start."), again),
+    formCard(message ? el("p", "sub", message) : shellElement("p", "sub", "Your world did not start."), again),
   );
   again.focus();
 }
@@ -91,10 +91,10 @@ function qrPanel(url: string): HTMLElement {
   const panel = el("div", "qr-panel");
   const frame = el("div", "qr-frame");
   frame.innerHTML = qrSvg(encodeQr(url));
-  frame.querySelector("svg")?.setAttribute("aria-label", `QR code for ${url}`);
+  frame.querySelector("svg")?.setAttribute("aria-label", formatShellText("QR code for {url}", { url }));
   panel.append(
     frame,
-    el(
+    shellElement(
       "p",
       "hint center",
       "Scan with the Open Game Master app to add this world, or with a phone camera to open it in a browser.",
@@ -112,13 +112,15 @@ export function shareRow(): HTMLElement {
   const row = el("div", "hero-actions stacked share-row");
   const tunnel = state.tunnel;
   if (tunnel.state === "running") {
-    row.append(badge("Shared online", true));
+    const sharing = badge("", true);
+    sharing.append(shellElement("span", "", "Shared online"));
+    row.append(sharing);
     // The invite friends actually need leads: a campaign's room code, from
     // its lobby (Invite there has the link and the QR too). While shared,
     // every code this world's campaigns have points here. The address and
     // the host code come after, for someone with no code to hand.
     row.append(
-      el(
+      shellElement(
         "span",
         "status-line",
         "Friends join with a campaign's room code from its lobby, while this app stays open.",
@@ -126,37 +128,36 @@ export function shareRow(): HTMLElement {
     );
     const code = hostCodeFromOrigin(tunnel.url);
     row.append(
-      el(
-        "span",
-        "status-line quiet",
-        code ? `Without a code: ${tunnel.url}, or host code ${code}.` : `Without a code: ${tunnel.url}`,
-      ),
+      localizeShellComputed(el("span", "status-line quiet"), () => code
+        ? formatShellText("Without a code: {url}, or host code {code}.", { url: tunnel.url, code })
+        : formatShellText("Without a code: {url}", { url: tunnel.url })),
     );
-    const copy = button("secondary", "Copy link", () => {
+    const copy = shellButton("secondary", "Copy link", () => {
       void copyText(tunnel.url).then((worked) => {
-        copy.lastChild!.textContent = worked ? "Copied" : "Copy failed";
-        setTimeout(() => (copy.lastChild!.textContent = "Copy link"), 1500);
+        const label = copy.querySelector<HTMLElement>(":scope > span")!;
+        localizeShellText(label, worked ? "Copied" : "Copy failed");
+        setTimeout(() => localizeShellText(label, "Copy link"), 1500);
       });
     }, "copy");
     row.append(copy);
     if (window.odm.shareLink) {
       row.append(
-        button("secondary", "Share", () => {
+        shellButton("secondary", "Share", () => {
           void window.odm.shareLink?.({
-            title: "Join my world on Open Game Master",
-            text: `Join my world on Open Game Master: ${tunnel.url}`,
+            title: shellText("Join my world on Open Game Master"),
+            text: formatShellText("Join my world on Open Game Master: {url}", { url: tunnel.url }),
             url: tunnel.url,
           });
         }, "share"),
       );
     }
     row.append(
-      button("secondary", state.shareQrOpen ? "Hide QR" : "QR code", () => {
+      shellButton("secondary", state.shareQrOpen ? "Hide QR" : "QR code", () => {
         state.shareQrOpen = !state.shareQrOpen;
         rerenderShareScreen();
       }, "qr"),
     );
-    const stop = button("quiet", "Stop sharing", (btn) => {
+    const stop = shellButton("quiet", "Stop sharing", (btn) => {
       btn.disabled = true;
       state.shareQrOpen = false;
       void window.odm.shareStop();
@@ -166,38 +167,41 @@ export function shareRow(): HTMLElement {
     return row;
   }
   if (tunnel.state === "starting") {
-    row.append(spinner(), el("span", "status-line", "Opening a public address..."));
+    row.append(spinner(), shellElement("span", "status-line", "Opening a public address..."));
     return row;
   }
   const lan = state.local.lanOrigin;
   if (lan) {
     // Sharing on this Wi-Fi: the address friends at the table type or scan.
     // Online sharing can still be opened on top of it.
-    row.append(badge("Shared on this Wi-Fi", true));
+    const sharing = badge("", true);
+    sharing.append(shellElement("span", "", "Shared on this Wi-Fi"));
+    row.append(sharing);
     row.append(
-      el(
+      shellElement(
         "span",
         "status-line",
         "Friends on the same network join with a campaign's room code, or open this address in a browser or the app. No internet needed; it stays open until you stop sharing or quit.",
       ),
     );
     row.append(el("span", "status-line quiet", lan));
-    const copy = button("secondary", "Copy address", () => {
+    const copy = shellButton("secondary", "Copy address", () => {
       void copyText(lan).then((worked) => {
-        copy.lastChild!.textContent = worked ? "Copied" : "Copy failed";
-        setTimeout(() => (copy.lastChild!.textContent = "Copy address"), 1500);
+        const label = copy.querySelector<HTMLElement>(":scope > span")!;
+        localizeShellText(label, worked ? "Copied" : "Copy failed");
+        setTimeout(() => localizeShellText(label, "Copy address"), 1500);
       });
     }, "copy");
     row.append(copy);
     row.append(
-      button("secondary", state.shareQrOpen ? "Hide QR" : "QR code", () => {
+      shellButton("secondary", state.shareQrOpen ? "Hide QR" : "QR code", () => {
         state.shareQrOpen = !state.shareQrOpen;
         rerenderShareScreen();
       }, "qr"),
     );
     row.append(shareOnlineButton(tunnel));
     row.append(
-      button("quiet", "Stop Wi-Fi sharing", (btn) => {
+      shellButton("quiet", "Stop Wi-Fi sharing", (btn) => {
         btn.disabled = true;
         state.shareQrOpen = false;
         void window.odm.lanStop().then(async () => {
@@ -209,14 +213,14 @@ export function shareRow(): HTMLElement {
     if (state.shareQrOpen) row.append(qrPanel(lan));
     return row;
   }
-  const idle = lan
-    ? `On your Wi-Fi at ${lan}. Share online and friends anywhere can join with a campaign's room code.`
-    : `Share on this Wi-Fi for a table in the same room, no internet needed. Share online${isAndroid ? " while the app runs" : ""} and friends anywhere can join with a campaign's room code.`;
-  const line = el("span", "status-line", state.lanError || (tunnel.state === "error" ? tunnel.error : idle));
-  row.append(line);
+  const idle = isAndroid
+    ? "Share on this Wi-Fi for a table in the same room, no internet needed. Share online while the app runs and friends anywhere can join with a campaign's room code."
+    : "Share on this Wi-Fi for a table in the same room, no internet needed. Share online and friends anywhere can join with a campaign's room code.";
+  const error = state.lanError || (tunnel.state === "error" ? tunnel.error : "");
+  row.append(error ? el("span", "status-line", error) : shellElement("span", "status-line", idle));
   if (state.local.state !== "unavailable") {
     row.append(
-      button("secondary", state.lanError ? "Try Wi-Fi again" : "Share on this Wi-Fi", (btn) => {
+      shellButton("secondary", state.lanError ? "Try Wi-Fi again" : "Share on this Wi-Fi", (btn) => {
         btn.disabled = true;
         state.lanError = "";
         void window.odm.lanStart().then(async (result) => {
@@ -232,7 +236,7 @@ export function shareRow(): HTMLElement {
 }
 
 function shareOnlineButton(tunnel: TunnelStatus): HTMLButtonElement {
-  return button(
+  return shellButton(
     "secondary",
     tunnel.state === "error" ? "Try sharing again" : "Share online",
     (btn) => {
@@ -250,12 +254,12 @@ function shareOnlineButton(tunnel: TunnelStatus): HTMLButtonElement {
 export function renderLocalAccount(mode: "create" | "login", reason = ""): void {
   state.screenName = "local-account";
   const form = el("form");
-  const [userLabel, userField] = input("Username", "text", mode === "login" ? state.local.username : "");
+  const [userLabel, userField] = shellInput("Username", "text", mode === "login" ? state.local.username : "");
   userField.autocomplete = "username";
-  const [passLabel, passField] = input("Password", "password");
+  const [passLabel, passField] = shellInput("Password", "password");
   passField.autocomplete = mode === "login" ? "current-password" : "new-password";
   const error = el("p", "error", reason);
-  const submit = button("primary", mode === "create" ? "Create" : "Sign in");
+  const submit = shellButton("primary", mode === "create" ? "Create" : "Sign in");
   submit.type = "submit";
   submit.classList.add("block");
   form.append(userLabel, passLabel, error, submit);

@@ -1,4 +1,4 @@
-import { formatShellText, localizeShellComputed, localizeShellLabel, localizeShellText, shellText } from "./shell-language.js";
+import { currentShellLanguage, formatShellText, localizeShellComputed, localizeShellLabel, localizeShellText, localizeShellTitle, shellText } from "./shell-language.js";
 // The home is a title screen, the same composition the server's home
 // wears ("ODM World Concepts", round 3a, and src/app/home/Dashboard.tsx
 // there): the table you were last at fills the screen behind a Continue,
@@ -276,9 +276,9 @@ function brackets(): HTMLElement[] {
 
 // ---------- the title block ----------
 
-function goldTitle(text: string, small = false): HTMLElement {
+function goldTitle(title: string | { name: string }, small = false): HTMLElement {
   const heading = el("h1", small ? "tt-title tt-title-sm" : "tt-title");
-  heading.append(localizeShellText(el("span", "tt-title-face", text), text));
+  heading.append(typeof title === "string" ? shellElement("span", "tt-title-face", title) : el("span", "tt-title-face", title.name));
   return heading;
 }
 
@@ -318,7 +318,8 @@ function ghostButton(label: string, onClick: (btn: HTMLButtonElement) => void, l
 function sourceLine(host: HomeHost): HTMLElement {
   const line = el("span", "tt-source");
   line.append(icon(hostIcon(host)), localizeShellComputed(el("span"), () => hostName(host)), statusDot(host.status));
-  line.title = host.kind === "local" ? shellText("Hosted on this device") : host.origin;
+  if (host.kind === "local") localizeShellTitle(line, "Hosted on this device");
+  else line.title = host.origin;
   return line;
 }
 
@@ -349,7 +350,7 @@ function continueBlock(pick: ContinuePick): HTMLElement {
   const { host, campaign } = pick;
   const block = el("div", "tt-title-block");
   block.dataset.tour = "hero";
-  block.append(reveal(eyebrow(titleEyebrow(campaign)), 140), reveal(goldTitle(campaign.title), 220));
+  block.append(reveal(eyebrow(titleEyebrow(campaign)), 140), reveal(goldTitle({ name: campaign.title }), 220));
   const line = shellText(chapterLine(campaign, translate));
   if (line) block.append(reveal(localizeShellComputed(chapter(line), () => shellText(chapterLine(campaign, translate))), 420));
   const party = el("div", "tt-party");
@@ -439,8 +440,8 @@ function serverBlock(server: ServerSummary): HTMLElement {
   const block = el("div", "tt-title-block");
   block.dataset.tour = "hero";
   block.append(
-    reveal(eyebrow(`Continue as ${server.username}`), 140),
-    reveal(goldTitle(server.name || hostOf(server.origin), true), 220),
+    reveal(localizeShellComputed(el("span", "tt-eyebrow"), () => translate("Continue as {username}", { username: server.username })), 140),
+    reveal(goldTitle({ name: server.name || hostOf(server.origin) }, true), 220),
     reveal(chapter(hostOf(server.origin)), 420),
   );
   const actions = el("div", "tt-actions");
@@ -503,7 +504,7 @@ function hostLine(primary: HomeHost, feed: HomeFeed): HTMLElement {
   line.append(icon(hostIcon(primary)), localizeShellComputed(el("span", "tt-menu-host-text"), () => translate("Opens on {host}", { host: hostName(primary) })));
   const next = nextCreationHost(feed, primary);
   if (next) {
-    const change = el("button", "tt-menu-host-change", "Change");
+    const change = shellElement("button", "tt-menu-host-change", "Change");
     change.type = "button";
     change.title = `Open new tables, characters and workshops on ${hostName(next)} instead`;
     change.addEventListener("click", () => {
@@ -612,7 +613,7 @@ function recapPanel(pick: ContinuePick): HTMLElement {
   else body.append(el("span", "tt-dropcap", text.charAt(0)), document.createTextNode(text.slice(1)));
   panel.append(body);
   // When it was, and when the table meets next (server issue 586).
-  const timing = () => [agoLabel(campaign.glance?.recapAt ?? campaign.updatedAt, undefined, translate), nextSessionLine(campaign, undefined, translate)].filter(Boolean).join(" · ");
+  const timing = () => [agoLabel(campaign.glance?.recapAt ?? campaign.updatedAt, undefined, translate), nextSessionLine(campaign, currentShellLanguage(), translate)].filter(Boolean).join(" · ");
   if (timing()) panel.append(localizeShellComputed(el("span", "tt-mono"), timing));
   return reveal(panel, 720);
 }
