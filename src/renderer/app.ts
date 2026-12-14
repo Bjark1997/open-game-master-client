@@ -215,11 +215,14 @@ startGamepad({
 // the tour, the drawer and the Steam offer close themselves, so their
 // Escape stays theirs. A world's page keeps Escape for its own dialogs, the
 // home screen has nowhere further back, and in a text field the first
-// Escape only leaves the field, so nothing typed is lost to it.
+// Escape only leaves the field, so nothing typed is lost to it. An open menu
+// (the topbar's language menu) closes itself on Escape first, so the screen
+// under it stays.
 document.addEventListener(
   "keydown",
   (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest("[role='menu']")) return;
     if (closeOverlay()) {
       event.preventDefault();
       return;

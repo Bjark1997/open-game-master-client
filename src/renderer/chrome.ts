@@ -8,6 +8,7 @@ import { renderDrawer, toggleDrawer } from "./drawer.js";
 import { setAppLanguage, unmountGame } from "./game-screen.js";
 import { APP_LANGUAGES, appLanguage, isAppLanguageChoice, localizeShellLabel, localizeShellText, readAppLanguageChoice, shellText, syncShellLanguage } from "./shell-language.js";
 import { showShellToast } from "./toast.js";
+import { languageFlag } from "./flags.js";
 import { renderHelp } from "./help.js";
 import { renderHome } from "./home.js";
 import { renderSettings } from "./settings.js";
@@ -87,27 +88,92 @@ function goHome(): void {
 // Beside the brand, the language picker: a door to the reader's interface
 // language (the same choice as the in-game Settings), there before any
 // world is open, the globe findable by someone who cannot read the screen.
+// Its menu shows each language's flag beside its name, which a native
+// select's list cannot draw; it is a menu of radio items, so a keyboard, a
+// screen reader and a pad (gamepad.ts takes [role='menu'] as a layer and
+// hears B as Escape) all work it.
 function languageControl(): HTMLElement {
-  const wrap = el("label", "icon-btn app-language");
-  const select = localizeShellLabel(el("select"), "Language");
-  for (const [value, name] of APP_LANGUAGES) {
-    const option = el("option", "", value === "auto" ? shellText(name) : name);
-    option.value = value;
-    if (value !== "auto") option.lang = value;
-    select.append(option);
-  }
+  const wrap = el("div", "app-language");
+  const trigger = localizeShellLabel(el("button", "icon-btn app-language-trigger"), "Language");
+  trigger.type = "button";
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
   const choice = readAppLanguageChoice();
-  select.value = choice;
   const badge = el("span", "app-language-code", appLanguage(choice, document.documentElement.lang).toUpperCase());
   badge.setAttribute("aria-hidden", "true");
-  select.addEventListener("change", () => {
-    const value = select.value;
-    if (!isAppLanguageChoice(value)) return;
-    void setAppLanguage(value)
-      .catch(() => showShellToast(shellText("Could not change the app language.")))
-      .finally(() => syncShellLanguage());
+  trigger.append(icon("globe"), badge);
+
+  const menu = localizeShellLabel(el("div", "app-language-menu"), "Language", false);
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  const rows = APP_LANGUAGES.map(([value, name]) => {
+    const row = el("button", "app-language-row");
+    row.type = "button";
+    row.tabIndex = -1;
+    row.setAttribute("role", "menuitemradio");
+    row.setAttribute("aria-checked", String(value === choice));
+    row.dataset.language = value;
+    const automatic = value === "auto";
+    const label = automatic ? localizeShellText(el("span"), name) : el("span", "", name);
+    if (!automatic) label.lang = value;
+    row.append(automatic ? icon("globe") : languageFlag(value), label);
+    row.addEventListener("click", () => {
+      close(true);
+      if (!isAppLanguageChoice(value)) return;
+      void setAppLanguage(value)
+        .catch(() => showShellToast(shellText("Could not change the app language.")))
+        .finally(() => syncShellLanguage());
+    });
+    return row;
   });
-  wrap.append(icon("globe"), badge, select);
+  menu.append(...rows);
+
+  const outside = (event: PointerEvent): void => {
+    if (!wrap.contains(event.target as Node)) close(false);
+  };
+  function open(): void {
+    if (!menu.hidden) return;
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
+  }
+  function close(refocus: boolean): void {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    if (refocus) trigger.focus();
+  }
+  trigger.addEventListener("click", () => (menu.hidden ? open() : close(true)));
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      open();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (to: number): void => {
+      event.preventDefault();
+      rows[(to + rows.length) % rows.length]?.focus();
+    };
+    if (event.key === "ArrowDown") move(at + 1);
+    else if (event.key === "ArrowUp") move(at - 1);
+    else if (event.key === "Home") move(0);
+    else if (event.key === "End") move(rows.length - 1);
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    } else if (event.key === "Tab") close(false);
+  });
+  // Focus that leaves the picker (a screen's own autofocus, Tab, a pad
+  // moving on) closes the menu, so it never hangs open behind what has focus.
+  wrap.addEventListener("focusout", (event) => {
+    if (!wrap.contains(event.relatedTarget as Node | null)) close(false);
+  });
+  wrap.append(trigger, menu);
   return wrap;
 }
 
