@@ -1191,10 +1191,10 @@ export function syncShellLanguage(root: ParentNode = document): void {
     localizeShellPlaceholder(node, node.dataset.shellPlaceholder ?? "");
   }
   const choice = readAppLanguageChoice();
-  for (const select of root.querySelectorAll<HTMLSelectElement>(".app-language select")) {
-    select.value = choice;
-    const first = select.options[0];
-    if (first) first.text = shellText("Automatic");
+  // The picker's rows (chrome.ts languageControl): Automatic's name follows
+  // the data-shell-text pass above; the tick follows the choice.
+  for (const row of root.querySelectorAll<HTMLElement>(".app-language-row")) {
+    row.setAttribute("aria-checked", String(row.dataset.language === choice));
   }
   for (const badge of root.querySelectorAll<HTMLElement>(".app-language-code")) {
     badge.textContent = appLanguage(choice, document.documentElement.lang).toUpperCase();
