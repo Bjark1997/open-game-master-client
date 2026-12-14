@@ -78,6 +78,10 @@ interface ShellHostApi {
   // way a browser does.
   reportFacts?(): Promise<ReportAppFacts>;
   saveReport?(input: { name: string; text: string }): Promise<ReportSaveResult>;
+  // The table's TV view in a second window on the other display (the main
+  // process's table screen). The GM's TV view button asks for it; without it
+  // the page shows the view in this window instead.
+  openTableScreen?(campaignId: string): Promise<boolean>;
 }
 
 const LOCAL = "local";
@@ -252,6 +256,12 @@ function shellHostApi(hostId: string, origin: string, current: () => GameMount |
     api.saveReport = (input) => saveReport(input);
   }
   if (hostId === LOCAL && window.odm.nativeBoard) api.nativeBoard = window.odm.nativeBoard;
+  // The table screen was built (main/window.ts openTableScreen) with nothing
+  // on a page to open it; the GM's TV view button is that door now.
+  if (window.odm.openTableScreen) {
+    const openTable = window.odm.openTableScreen;
+    api.openTableScreen = (campaignId) => openTable(hostId, campaignId);
+  }
   return api;
 }
 
