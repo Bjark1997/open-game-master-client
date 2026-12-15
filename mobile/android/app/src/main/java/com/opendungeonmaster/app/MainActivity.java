@@ -59,4 +59,20 @@ public class MainActivity extends BridgeActivity {
             return WindowInsetsCompat.CONSUMED;
         });
     }
+
+    // A world the player runs alone shows no notification while they look
+    // at the app; once they leave it (another app, the home screen, the
+    // screen off), the world's notification keeps Android from ending it
+    // (WorldService.setAppVisible).
+    @Override
+    public void onStart() {
+        super.onStart();
+        WorldService.setAppVisible(this, true);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) WorldService.setAppVisible(this, false);
+    }
 }

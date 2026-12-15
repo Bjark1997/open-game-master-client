@@ -16,12 +16,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Keeps the device's world alive while the player is in another app. The
+ * Keeps the device's world alive while nobody is looking at the app. The
  * world's server is a child process of the app, and Android ends a
  * background app (and its children) for using CPU or memory unless a
  * foreground service with a visible notification says the work is the
- * player's. So the service runs whenever the world runs, shared or not,
- * and the notification is how the player ends it: "Stop world" stops the
+ * player's. So the service runs while the world is shared (friends depend
+ * on it, even while the host has the app open) and while a world is up and
+ * the player has left the app (a game paused in the background). Playing
+ * alone with the app open shows no notification. "Stop world" stops the
  * server, "Stop sharing" only takes it off the internet. Swiping the app
  * away stops everything, as it always has.
  *
@@ -45,6 +47,23 @@ public class WorldService extends Service {
     /** Whether the service is in the foreground now; the notification is refreshed in place while it is. */
     private static volatile boolean running;
 
+    /**
+     * Whether the app's screen is in front (MainActivity between onStart and
+     * onStop). A world only the player uses needs no notification while they
+     * look at it; once they leave, it is what keeps the world alive.
+     */
+    private static volatile boolean appVisible = true;
+
+    /**
+     * Called by MainActivity as it comes to the front and as it leaves. The
+     * service starts on the way out, while Android still counts the app as
+     * just in front (it allows a start for a few seconds after that).
+     */
+    public static void setAppVisible(Context context, boolean visible) {
+        appVisible = visible;
+        sync(context);
+    }
+
     /** One lane for the blocking stops, shared across service instances. */
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "odm-service-work");
@@ -54,14 +73,17 @@ public class WorldService extends Service {
 
     /**
      * Brings the service in line with the world: started (or its
-     * notification refreshed) while the world is starting or running,
-     * stopped otherwise. Safe from any thread and as often as anything
-     * changes.
+     * notification refreshed) while the world is starting or running and
+     * is either shared or out of the player's sight, stopped otherwise.
+     * Safe from any thread and as often as anything changes.
      */
     public static void sync(Context context) {
         Context app = context.getApplicationContext();
-        String state = WorldRuntime.get(app).state();
-        boolean wanted = "running".equals(state) || "starting".equals(state);
+        WorldRuntime runtime = WorldRuntime.get(app);
+        String state = runtime.state();
+        boolean up = "running".equals(state) || "starting".equals(state);
+        boolean shared = ShareTunnel.get(app).running() || runtime.sharedOnLan();
+        boolean wanted = up && (shared || !appVisible);
         if (!wanted) {
             if (running) app.stopService(new Intent(app, WorldService.class));
             return;
@@ -75,9 +97,10 @@ public class WorldService extends Service {
         try {
             app.startForegroundService(new Intent(app, WorldService.class).setAction(ACTION_START));
         } catch (RuntimeException e) {
-            // Android 12+ refuses a start from the background; the world starts
-            // from the app's own screen, so this is only a world restarted
-            // while the player was away. It runs on without the notification.
+            // Android 12+ refuses a start from the background. The service
+            // starts as the app leaves the screen or as the player shares from
+            // it, so this is only a world restarted while the player was away.
+            // It runs on without the notification.
             Log.w(TAG, "Could not start the world's notification: " + e.getMessage());
         }
     }
@@ -144,7 +167,7 @@ public class WorldService extends Service {
         String text;
         if (!url.isEmpty()) text = "Friends can join at " + url + ".";
         else if (!lan.isEmpty()) text = "Friends on your Wi-Fi can join at " + lan + ".";
-        else text = "Stop it here when you are done playing.";
+        else text = "It keeps running while you are away. Stop it here when you are done playing.";
 
         Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(

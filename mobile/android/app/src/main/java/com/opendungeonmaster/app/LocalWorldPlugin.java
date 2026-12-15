@@ -26,9 +26,9 @@ import org.json.JSONObject;
  * The bridge's window into the device-hosted world: start it (the Node
  * child process), stop it, read its status and the tail of its log; and the
  * share tunnel that puts it on the internet. The world runs as a child of
- * the app under a foreground service (WorldService) for as long as it is
- * up, shared or not, so Android does not end it while the player looks at
- * other apps; the service follows the world and the tunnel on its own
+ * the app. While it is shared, or while the player has left the app with it
+ * up, a foreground service (WorldService) keeps Android from ending it; the
+ * service follows the world, the tunnel and the app's screen on its own
  * (WorldService.sync). Everything else
  * the shell does with the world (accounts, settings, opening it) goes over
  * plain HTTP to 127.0.0.1 like any server.
