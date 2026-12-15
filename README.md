@@ -13,13 +13,6 @@
 
 </div>
 
-> [!NOTE]
-> Open Game Master was called Open Dungeon Master until October 2026. Installed
-> apps update in place and keep their servers, sign-ins and worlds; the name, the
-> website ([opengamemaster.com](https://opengamemaster.com)), this repository and
-> the release file names moved. A flatpak installed before the rename has an id of
-> its own: it offers the renamed app as its next update and moves its data into it.
-
 > [!IMPORTANT]
 > **The main codebase is
 > [Lebbitheplow/open-game-master](https://github.com/Lebbitheplow/open-game-master).**

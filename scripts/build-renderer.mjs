@@ -80,7 +80,9 @@ export function localAssetManifest(server) {
     const files = [];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.isDirectory()) walk(path.join(dir, entry.name), `${hostDir}${entry.name}/`);
-      else if (entry.isFile() && !entry.name.startsWith(".")) files.push(entry.name);
+      // art-provenance.json is the repository's record of how a folder's
+      // pictures were made; nothing in a game page reads it.
+      else if (entry.isFile() && !entry.name.startsWith(".") && entry.name !== "art-provenance.json") files.push(entry.name);
     }
     if (files.length) manifest[hostDir] = files;
   };
