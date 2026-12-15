@@ -10,7 +10,6 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -245,15 +244,8 @@ public final class ShareTunnel {
         emit("stopped", "");
     }
 
-    private static void killQuietly(Process child) {
-        if (child == null || !child.isAlive()) return;
-        child.destroy();
-        try {
-            if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly();
-        } catch (InterruptedException e) {
-            child.destroyForcibly();
-            Thread.currentThread().interrupt();
-        }
+    private void killQuietly(Process child) {
+        ChildProcesses.end(child, binary());
     }
 
     /**

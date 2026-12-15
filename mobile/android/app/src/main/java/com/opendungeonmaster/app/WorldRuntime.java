@@ -16,7 +16,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -566,15 +565,8 @@ public final class WorldRuntime {
         watcher.start();
     }
 
-    private static void killQuietly(Process child) {
-        if (child == null || !child.isAlive()) return;
-        child.destroy();
-        try {
-            if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly();
-        } catch (InterruptedException e) {
-            child.destroyForcibly();
-            Thread.currentThread().interrupt();
-        }
+    private void killQuietly(Process child) {
+        ChildProcesses.end(child, nodeBinary());
     }
 
     /**
