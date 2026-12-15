@@ -1912,6 +1912,7 @@ const bridge: OdmBridge = {
           packs: facts?.packs ?? [],
         },
         servers: servers.length,
+        appExits: facts?.exits,
         localAi: null,
         verify: null,
         paths: { userData: "the app's private storage", log: "local-server.log in the app's private storage" },

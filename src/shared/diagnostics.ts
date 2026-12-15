@@ -32,6 +32,9 @@ export interface DiagnosticFacts {
   // to check against (a development run), "skipped" where it was not run.
   verify: VerifyReport | null | "skipped";
   paths: { userData: string; log: string };
+  // Android only: the last few times the system ended the app itself, one
+  // line each, oldest first (the app's ExitHistory). Absent elsewhere.
+  appExits?: string[];
 }
 
 // How many wrong files the summary names before it counts the rest.
@@ -81,6 +84,12 @@ export function describeLocalAi(ai: DiagnosticFacts["localAi"]): string[] {
   return [`Local AI: ${story}`, `Image AI: ${images}`];
 }
 
+export function describeAppExits(exits: string[] | undefined): string[] {
+  if (!exits) return [];
+  if (!exits.length) return ["Ended by Android: never"];
+  return ["Ended by Android:", ...exits.map((line) => `  ${line}`)];
+}
+
 export function diagnosticSummary(facts: DiagnosticFacts, now = new Date()): string {
   const { app, payload, runTree, world, verify } = facts;
   const stale = payload && runTree && payload.builtAt !== runTree.builtAt;
@@ -93,6 +102,7 @@ export function diagnosticSummary(facts: DiagnosticFacts, now = new Date()): str
     `World: ${world.state}${world.error ? ` (${world.error})` : ""}${world.firstRun ? ", never entered" : ""}`,
     `World data: database ${world.dbPresent ? "present" : "absent"}, key ${world.keyPresent ? "present" : "absent"}, installed world packs ${world.packs.length ? world.packs.join(", ") : "none"}`,
     `Saved servers: ${facts.servers}`,
+    ...describeAppExits(facts.appExits),
     ...describeLocalAi(facts.localAi),
     `Data folder: ${facts.paths.userData}`,
     `Log: ${facts.paths.log}`,

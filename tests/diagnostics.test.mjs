@@ -4,7 +4,7 @@
 // fact about the app.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeLocalAi, describeVerify, diagnosticSummary, redactHome, reportAppFacts, reportLocalAi } from "../dist/shared/diagnostics.js";
+import { describeAppExits, describeLocalAi, describeVerify, diagnosticSummary, redactHome, reportAppFacts, reportLocalAi } from "../dist/shared/diagnostics.js";
 
 const facts = {
   app: { version: "0.17.4", installKind: "nsis", platform: "win32", arch: "x64", os: "Windows_NT 10.0.26100", runtime: "Electron 44.7.0" },
@@ -114,4 +114,16 @@ test("a report file names the local AI by model and state, never where it answer
   // adds no empty keys.
   assert.equal(reportAppFacts({ ...facts.app, ...local }, true).localStory, local.localStory);
   assert.ok(!("localStory" in reportAppFacts(facts.app, false)));
+});
+
+test("Android's own ends of the app are listed under one line, and the desktop, which has none to give, says nothing", () => {
+  assert.deepEqual(describeAppExits(undefined), []);
+  assert.deepEqual(describeAppExits([]), ["Ended by Android: never"]);
+  const lines = [
+    "2026-12-06T19:06:54Z too much CPU in the background (pss 215 MB, rss 369 MB)",
+    "2026-12-08T12:32:45Z too much CPU in the background (pss 125 MB, rss 269 MB)",
+  ];
+  const text = diagnosticSummary({ ...facts, appExits: lines });
+  assert.ok(text.includes(`Saved servers: 2\nEnded by Android:\n  ${lines[0]}\n  ${lines[1]}\nLocal AI:`));
+  assert.ok(!diagnosticSummary(facts).includes("Ended by Android"));
 });

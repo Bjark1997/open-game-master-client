@@ -63,16 +63,17 @@
         </activity>
 
         <!-- Keeps the phone-hosted world's server process alive while the
-             player is in another app. "specialUse" because none of the
-             typed categories fit a game server; Play asks for the subtype
-             explanation below. -->
+             world is shared or the player is in another app. Its
+             notification is how the player stops it. "specialUse" because
+             none of the typed categories fit a game server; Play asks for
+             the subtype explanation below. -->
         <service
             android:name=".WorldService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs the player's own tabletop game server so friends on the same network can join while the app is in the background." />
+                android:value="Runs the player's own tabletop game server on the device while they play, so the game in progress and any friends who joined it are not cut off when the player switches apps. It runs only while the player has a world started and has left the app or shared the world, and its notification stops it." />
         </service>
 
         <provider

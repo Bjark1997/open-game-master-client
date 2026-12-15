@@ -110,6 +110,11 @@ public final class ShareTunnel {
         return child != null && child.isAlive();
     }
 
+    /** The public address while the tunnel is up, "" otherwise (the world's notification shows it). */
+    public String url() {
+        return running() ? url : "";
+    }
+
     public JSONObject status() {
         JSONObject json = new JSONObject();
         try {
@@ -336,7 +341,8 @@ public final class ShareTunnel {
             String message = "The tunnel closed on its own (cloudflared exit " + code + ", see tunnel.log).";
             Log.w(TAG, message);
             emit("error", message);
-            WorldService.stop(app);
+            // The world itself is still up: its notification stays, saying it is no longer shared.
+            WorldService.sync(app);
         }
 
         synchronized String await(long timeoutMs) {

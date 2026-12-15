@@ -250,6 +250,11 @@ public final class WorldRuntime {
         return sharedOnLan;
     }
 
+    /** stopped, starting, running, stopping or error. */
+    public String state() {
+        return state;
+    }
+
     private static JSONObject payloadFacts(JSONObject info) throws JSONException {
         return new JSONObject()
                 .put("serverVersion", info.optString("serverVersion", ""))
@@ -281,6 +286,7 @@ public final class WorldRuntime {
             }
             Collections.sort(ids);
             json.put("packs", new JSONArray(ids));
+            json.put("exits", new JSONArray(ExitHistory.recent(app)));
         } catch (JSONException ignored) {
             // JSONObject.put only throws for NaN doubles.
         }
@@ -394,6 +400,11 @@ public final class WorldRuntime {
             state = "starting";
             error = "";
         }
+        // The notification comes up with the start, not once it is done:
+        // unpacking a new payload and booting the server are the heaviest
+        // minutes the world has, and a player who switches apps meanwhile
+        // must not have the app ended for it.
+        WorldService.sync(app);
         try {
             if (!nodeBinary().exists()) throw new IOException("This build has no Node runtime for this device.");
             ensurePayload();
@@ -421,6 +432,7 @@ public final class WorldRuntime {
                     }
                     prefs().edit().putInt("port", candidate).apply();
                     Log.i(TAG, "World running on port " + candidate);
+                    WorldService.sync(app);
                     return;
                 }
                 if (stopRequested) throw new StoppedException();
@@ -445,6 +457,7 @@ public final class WorldRuntime {
                 state = cancelled ? "stopped" : "error";
                 error = cancelled ? "" : (e.getMessage() != null ? e.getMessage() : "Could not start the world.");
             }
+            if (!restarting) WorldService.sync(app);
             if (cancelled) return;
             throw e;
         }
@@ -547,7 +560,7 @@ public final class WorldRuntime {
             emit("error", message);
             ShareTunnel tunnel = ShareTunnel.get(app);
             if (tunnel.running()) tunnel.stop();
-            WorldService.stop(app);
+            WorldService.sync(app);
         }, "odm-world-watcher");
         watcher.setDaemon(true);
         watcher.start();
@@ -586,7 +599,9 @@ public final class WorldRuntime {
             state = "stopped";
             error = "";
         }
-        if (!restarting && (child != null || !"stopped".equals(before))) emit("stopped", "");
+        if (restarting) return;
+        WorldService.sync(app);
+        if (child != null || !"stopped".equals(before)) emit("stopped", "");
     }
 
     public String tailLog(int maxBytes) {
