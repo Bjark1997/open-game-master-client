@@ -10,19 +10,24 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Keeps a shared world alive while the host is elsewhere: Android only lets
- * a process keep running in the background under a foreground service with
- * a visible notification. It runs only while the world is shared (a tunnel
- * is up), which is when other people depend on it; playing alone needs no
- * notification. The service owns nothing itself: the server child process
- * lives in {@link WorldRuntime}, the tunnel in {@link ShareTunnel}. "Stop
- * hosting" on the notification ends the share and leaves the world running
- * for the host; swiping the app away stops everything.
+ * Keeps the device's world alive while the player is in another app. The
+ * world's server is a child process of the app, and Android ends a
+ * background app (and its children) for using CPU or memory unless a
+ * foreground service with a visible notification says the work is the
+ * player's. So the service runs whenever the world runs, shared or not,
+ * and the notification is how the player ends it: "Stop world" stops the
+ * server, "Stop sharing" only takes it off the internet. Swiping the app
+ * away stops everything, as it always has.
+ *
+ * The service owns nothing itself: the server lives in {@link WorldRuntime},
+ * the tunnel in {@link ShareTunnel}. They call {@link #sync} whenever either
+ * changes, and the notification follows.
  *
  * Every stop waits on a child process (up to five seconds each), so the
  * service callbacks, which run on the main thread, hand that work to one
@@ -30,11 +35,15 @@ import java.util.concurrent.Executors;
  */
 public class WorldService extends Service {
 
+    private static final String TAG = "ODMWorldService";
     public static final String ACTION_START = "com.opendungeonmaster.app.world.START";
     public static final String ACTION_STOP = "com.opendungeonmaster.app.world.STOP";
-    public static final String EXTRA_TEXT = "text";
+    public static final String ACTION_STOP_SHARE = "com.opendungeonmaster.app.world.STOP_SHARE";
     private static final String CHANNEL = "odm-world";
     private static final int NOTIFICATION_ID = 4201;
+
+    /** Whether the service is in the foreground now; the notification is refreshed in place while it is. */
+    private static volatile boolean running;
 
     /** One lane for the blocking stops, shared across service instances. */
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(runnable -> {
@@ -43,75 +52,128 @@ public class WorldService extends Service {
         return thread;
     });
 
-    /** Starts the service, or refreshes its notification text when already running. */
-    public static void start(Context context, String text) {
-        Intent intent = new Intent(context, WorldService.class).setAction(ACTION_START).putExtra(EXTRA_TEXT, text);
-        context.startForegroundService(intent);
-    }
-
-    public static void stop(Context context) {
-        context.stopService(new Intent(context, WorldService.class));
+    /**
+     * Brings the service in line with the world: started (or its
+     * notification refreshed) while the world is starting or running,
+     * stopped otherwise. Safe from any thread and as often as anything
+     * changes.
+     */
+    public static void sync(Context context) {
+        Context app = context.getApplicationContext();
+        String state = WorldRuntime.get(app).state();
+        boolean wanted = "running".equals(state) || "starting".equals(state);
+        if (!wanted) {
+            if (running) app.stopService(new Intent(app, WorldService.class));
+            return;
+        }
+        if (running) {
+            ensureChannel(app);
+            NotificationManager manager = app.getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(app));
+            return;
+        }
+        try {
+            app.startForegroundService(new Intent(app, WorldService.class).setAction(ACTION_START));
+        } catch (RuntimeException e) {
+            // Android 12+ refuses a start from the background; the world starts
+            // from the app's own screen, so this is only a world restarted
+            // while the player was away. It runs on without the notification.
+            Log.w(TAG, "Could not start the world's notification: " + e.getMessage());
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            Context app = getApplicationContext();
-            WORK.execute(() -> ShareTunnel.get(app).stop());
-            stopSelf();
+        String action = intent != null ? intent.getAction() : null;
+        Context app = getApplicationContext();
+        if (ACTION_STOP.equals(action)) {
+            WORK.execute(() -> {
+                ShareTunnel.get(app).stop();
+                WorldRuntime.get(app).stop();
+            });
+            leaveForeground();
             return START_NOT_STICKY;
         }
-        ensureChannel();
-        String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
-        Notification notification = buildNotification(
-            text != null && !text.isEmpty() ? text : "Friends can join while this stays on."
-        );
+        if (ACTION_STOP_SHARE.equals(action)) {
+            // A tap on a notification left from an earlier run: nothing to keep up.
+            if (!running) stopSelf(startId);
+            WORK.execute(() -> {
+                ShareTunnel.get(app).stop();
+                sync(app);
+            });
+            return START_NOT_STICKY;
+        }
+        ensureChannel(app);
+        Notification notification = buildNotification(app);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
+        running = true;
+        // The world may have stopped while the service was coming up.
+        WORK.execute(() -> sync(app));
         return START_NOT_STICKY;
     }
 
-    private void ensureChannel() {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager.getNotificationChannel(CHANNEL) != null) return;
+    private void leaveForeground() {
+        running = false;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    private static void ensureChannel(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        // Created every time: an existing channel keeps its importance and
+        // the player's settings, and takes the current name and description.
         NotificationChannel channel = new NotificationChannel(
             CHANNEL,
-            "Hosting a world",
+            "World running",
             NotificationManager.IMPORTANCE_LOW
         );
-        channel.setDescription("Shown while this device shares your Open Game Master world with friends.");
+        channel.setDescription("Shown while your world runs on this device.");
         manager.createNotificationChannel(channel);
     }
 
-    private Notification buildNotification(String text) {
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    private static Notification buildNotification(Context context) {
+        String url = ShareTunnel.get(context).url();
+        String lan = WorldRuntime.get(context).lanOrigin();
+        boolean shared = !url.isEmpty() || !lan.isEmpty();
+        String title = shared ? "Your world is shared" : "Your world is running";
+        String text;
+        if (!url.isEmpty()) text = "Friends can join at " + url + ".";
+        else if (!lan.isEmpty()) text = "Friends on your Wi-Fi can join at " + lan + ".";
+        else text = "Stop it here when you are done playing.";
+
+        Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(
-            this,
+            context,
             0,
             open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        Intent stopIntent = new Intent(this, WorldService.class).setAction(ACTION_STOP);
-        PendingIntent stop = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        return new NotificationCompat.Builder(this, CHANNEL)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_world)
-            .setContentTitle("Your world is shared")
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(tap)
-            .addAction(0, "Stop hosting", stop)
             .setOngoing(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build();
+            .setPriority(NotificationCompat.PRIORITY_LOW);
+        if (!url.isEmpty()) builder.addAction(0, "Stop sharing", action(context, ACTION_STOP_SHARE, 2));
+        builder.addAction(0, "Stop world", action(context, ACTION_STOP, 1));
+        return builder.build();
+    }
+
+    private static PendingIntent action(Context context, String action, int requestCode) {
+        return PendingIntent.getService(
+            context,
+            requestCode,
+            new Intent(context, WorldService.class).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
     }
 
     @Override
@@ -121,14 +183,13 @@ public class WorldService extends Service {
             ShareTunnel.get(app).stop();
             WorldRuntime.get(app).stop();
         });
-        stopSelf();
+        leaveForeground();
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
-        Context app = getApplicationContext();
-        WORK.execute(() -> ShareTunnel.get(app).stop());
+        running = false;
         super.onDestroy();
     }
 

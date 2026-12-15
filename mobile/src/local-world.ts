@@ -82,6 +82,10 @@ export interface WorldDiagnostics {
   dbPresent: boolean;
   keyPresent: boolean;
   packs: string[];
+  // The last few times Android ended the app itself (low memory, a memory
+  // limit, too much CPU in the background, a crash), oldest first, one
+  // line each (ExitHistory.java). Absent on an older native side.
+  exits?: string[];
 }
 
 export interface LocalWorldPlugin {

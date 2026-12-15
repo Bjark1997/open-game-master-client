@@ -36,6 +36,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DictationPlugin.class);
         registerPlugin(SecretStorePlugin.class);
         super.onCreate(savedInstanceState);
+        // Why Android ended the app last time, into the world's log for
+        // Troubleshooting. Off the main thread: it reads and writes files.
+        WorldRuntime runtime = WorldRuntime.get(this);
+        new Thread(() -> ExitHistory.record(getApplicationContext(), runtime.logFile()), "odm-exit-history").start();
         // The page keeps clear of the system bars and of the keyboard.
         // Capacitor's own edge-to-edge margins count only the bars, and
         // drawing edge to edge stops adjustResize from shrinking the window,

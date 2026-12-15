@@ -25,10 +25,11 @@ import org.json.JSONObject;
 /**
  * The bridge's window into the device-hosted world: start it (the Node
  * child process), stop it, read its status and the tail of its log; and the
- * share tunnel that puts it on the internet. Playing alone needs no
- * notification, so the world runs as a plain child of the app; hosting
- * (sharing) is what starts the foreground service, which keeps the world
- * and the tunnel alive while the host looks at other apps. Everything else
+ * share tunnel that puts it on the internet. The world runs as a child of
+ * the app under a foreground service (WorldService) for as long as it is
+ * up, shared or not, so Android does not end it while the player looks at
+ * other apps; the service follows the world and the tunnel on its own
+ * (WorldService.sync). Everything else
  * the shell does with the world (accounts, settings, opening it) goes over
  * plain HTTP to 127.0.0.1 like any server.
  *
@@ -100,7 +101,6 @@ public class LocalWorldPlugin extends Plugin {
     public void stop(PluginCall call) {
         Thread worker = new Thread(() -> {
             tunnel().stop();
-            WorldService.stop(getContext());
             runtime().stop();
             call.resolve(toJS(runtime().status()));
         }, "odm-world-stop");
@@ -147,6 +147,7 @@ public class LocalWorldPlugin extends Plugin {
         Thread worker = new Thread(() -> {
             try {
                 runtime().setLanSharing(on);
+                WorldService.sync(getContext());
                 call.resolve(toJS(runtime().status()));
             } catch (IOException e) {
                 call.reject(e.getMessage() != null ? e.getMessage() : "Could not share the world on the Wi-Fi.");
@@ -315,9 +316,9 @@ public class LocalWorldPlugin extends Plugin {
     /**
      * Starts cloudflared: with a broker token (and the address the broker
      * promised) as a named tunnel, otherwise as a quick tunnel whose address
-     * comes back in the result. Hosting begins here, so the foreground
-     * service starts first and stops again if the tunnel does not come up.
-     * A stop that lands while the tunnel is still coming up rejects with
+     * comes back in the result. The world's notification then shows the
+     * address, and goes back to saying the world runs alone if the tunnel
+     * does not come up. A stop that lands while the tunnel is still coming up rejects with
      * the code "stopped" so the bridge can tell it from a failure.
      */
     @PluginMethod
@@ -327,7 +328,6 @@ public class LocalWorldPlugin extends Plugin {
         int port = call.getInt("port", 0);
         Thread worker = new Thread(() -> {
             try {
-                WorldService.start(getContext(), "Opening a public address for your world.");
                 String url;
                 if (token != null && !token.isEmpty()) {
                     tunnel().startNamed(token, promised != null ? promised : "");
@@ -335,20 +335,20 @@ public class LocalWorldPlugin extends Plugin {
                 } else {
                     url = tunnel().startQuick(port);
                 }
-                WorldService.start(getContext(), "Friends can join at " + url + " while this stays on.");
+                WorldService.sync(getContext());
                 JSObject result = new JSObject();
                 result.put("url", url);
                 call.resolve(result);
             } catch (ShareTunnel.StoppedException e) {
-                WorldService.stop(getContext());
+                WorldService.sync(getContext());
                 call.reject(e.getMessage(), "stopped");
             } catch (IOException e) {
                 tunnel().stop();
-                WorldService.stop(getContext());
+                WorldService.sync(getContext());
                 call.reject(e.getMessage() != null ? e.getMessage() : "Could not open a public address.");
             } catch (RuntimeException e) {
                 tunnel().stop();
-                WorldService.stop(getContext());
+                WorldService.sync(getContext());
                 call.reject("Could not open a public address: " + e.getMessage());
             }
         }, "odm-share-start");
@@ -359,7 +359,7 @@ public class LocalWorldPlugin extends Plugin {
     public void shareStop(PluginCall call) {
         Thread worker = new Thread(() -> {
             tunnel().stop();
-            WorldService.stop(getContext());
+            WorldService.sync(getContext());
             call.resolve(toJS(tunnel().status()));
         }, "odm-share-stop");
         worker.start();
