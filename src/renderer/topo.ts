@@ -29,9 +29,14 @@
   }
   readAccent();
   // A static backdrop (reduced motion) is drawn again in the new colour.
+  // After every other watcher has had its turn: reading a style has the browser
+  // settle the whole page, and the game screens' own watcher (game/runtime.ts) is
+  // still to take the host's picture paths off it.
   new MutationObserver(() => {
-    readAccent();
-    if (reducedMotion) draw(started);
+    queueMicrotask(() => {
+      readAccent();
+      if (reducedMotion) draw(started);
+    });
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] });
 
   function hash3(x: number, y: number, z: number): number {
