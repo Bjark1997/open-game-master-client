@@ -5,14 +5,16 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { serverDir as findServerDir } from "../scripts/server-dir.mjs";
 import {
-  APP_LANGUAGES, SHELL_LABELS, SHELL_TR, SHELL_ZH, appLanguage, formatShellText, isAppLanguageChoice, readAppLanguageChoice, shellText,
+  APP_LANGUAGES, SHELL_LABELS, SHELL_RU, SHELL_TR, SHELL_ZH, appLanguage, formatShellText, isAppLanguageChoice, readAppLanguageChoice, shellText,
 } from "../src/renderer/shell-language.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalogDir = path.join(findServerDir(repo), "src", "lib", "i18n");
 
 test("the shell offers every interface language and automatic mode", () => {
-  assert.deepEqual(APP_LANGUAGES.map(([value]) => value), ["auto", "en", "fr", "es", "de", "zh", "tr"]);
+  assert.deepEqual(APP_LANGUAGES.map(([value]) => value), ["auto", "en", "fr", "es", "de", "zh", "tr", "ru"]);
+  assert.deepEqual(APP_LANGUAGES.find(([value]) => value === "ru"), ["ru", "Русский"]);
+  assert.equal(isAppLanguageChoice("ru"), true);
   assert.deepEqual(APP_LANGUAGES.find(([value]) => value === "tr"), ["tr", "Türkçe"]);
   assert.equal(isAppLanguageChoice("tr"), true);
   assert.equal(isAppLanguageChoice("zh"), true);
@@ -42,6 +44,7 @@ test("automatic follows the currently resolved locale, with English fallback", (
   assert.equal(appLanguage("auto", "tr"), "tr");
   assert.equal(appLanguage("auto", "tr-TR"), "tr");
   assert.equal(appLanguage("en", "tr-TR"), "en");
+  assert.equal(appLanguage("auto", "ru-RU"), "ru");
   assert.equal(appLanguage("en", "de"), "en");
 });
 
@@ -60,6 +63,9 @@ test("shell navigation and first-run AI choices use the selected language", () =
   assert.equal(shellText("Campaign-specific title", "tr"), "Campaign-specific title");
   assert.equal(shellText("constructor", "tr"), "constructor");
   assert.equal(shellText("Terms", "en"), "Terms");
+  assert.equal(shellText("Settings", "ru"), "Настройки");
+  assert.equal(shellText("Campaign-specific title", "ru"), "Campaign-specific title");
+  assert.equal(shellText("constructor", "ru"), "constructor");
 });
 
 // The shell's few words and the game's catalogs are read side by side: the
@@ -156,5 +162,23 @@ test("the shell's Turkish uses the same terms as the game's Turkish catalog", { 
   assert.equal(messages.Language, "Dil");
   for (const [key, said] of Object.entries(SHELL_TR)) {
     if (Object.hasOwn(messages, key)) assert.equal(said, messages[key], `tr "${key}"`);
+  }
+});
+
+test("the shell's Russian covers every line and preserves interpolation", () => {
+  for (const key of Object.keys(SHELL_TR)) assert.ok(Object.hasOwn(SHELL_RU, key), key);
+  for (const [key, said] of Object.entries(SHELL_RU)) {
+    const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(placeholders(said), placeholders(key), key);
+  }
+  assert.equal(formatShellText("{size} GB of graphics memory", { size: 16.9 }, "ru").startsWith("16,9"), true);
+});
+
+const russianCatalog = path.join(catalogDir, "ru.json");
+test("the shell's Russian uses the same terms as the game's Russian catalog", { skip: !fs.existsSync(russianCatalog) }, () => {
+  const { messages } = JSON.parse(fs.readFileSync(russianCatalog, "utf8"));
+  assert.equal(messages.Language, "Язык");
+  for (const [key, said] of Object.entries(SHELL_RU)) {
+    if (Object.hasOwn(messages, key)) assert.equal(said, messages[key], `ru "${key}"`);
   }
 });

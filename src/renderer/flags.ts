@@ -32,6 +32,7 @@ const FLAGS: Readonly<Record<string, string>> = {
     '<rect width="30" height="20" fill="#E30A17"/><circle cx="10" cy="10" r="5" fill="#fff"/>' +
     '<circle cx="11.25" cy="10" r="4" fill="#E30A17"/>' +
     '<path fill="#fff" d="m17.7 7.5.6 1.9h2l-1.6 1.2.6 1.9-1.6-1.2-1.6 1.2.6-1.9-1.6-1.2h2z"/>',
+  ru: horizontal("#fff", "#0039A6", "#D52B1E"),
 };
 
 // A language of the menus to its flag: its own code where a flag shares it,

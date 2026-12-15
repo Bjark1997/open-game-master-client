@@ -58,7 +58,7 @@ declare module "@/lib/theme-mode" {
 // its root layout; the game root applies the device's choice here when the
 // screens load.
 declare module "@/lib/locale" {
-  export type LocaleChoice = "auto" | "en" | "fr" | "es" | "de" | "zh" | "tr";
+  export type LocaleChoice = "auto" | "en" | "fr" | "es" | "de" | "zh" | "tr" | "ru";
   export function applyLocale(): void;
   export function readLocaleChoice(): LocaleChoice;
   export function writeLocaleChoice(choice: LocaleChoice): void;

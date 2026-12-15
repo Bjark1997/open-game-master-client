@@ -18,6 +18,8 @@ export const FONT_PACKAGES = {
     "ysabeau-office-latin-ext-wght-normal.woff2",
     "ysabeau-office-latin-wght-italic.woff2",
     "ysabeau-office-latin-ext-wght-italic.woff2",
+    "ysabeau-office-cyrillic-wght-normal.woff2",
+    "ysabeau-office-cyrillic-wght-italic.woff2",
   ],
   "@fontsource/source-serif-4": [
     "source-serif-4-latin-400-normal.woff2",
@@ -28,6 +30,10 @@ export const FONT_PACKAGES = {
     "source-serif-4-latin-ext-600-normal.woff2",
     "source-serif-4-latin-600-italic.woff2",
     "source-serif-4-latin-ext-600-italic.woff2",
+    "source-serif-4-cyrillic-400-normal.woff2",
+    "source-serif-4-cyrillic-400-italic.woff2",
+    "source-serif-4-cyrillic-600-normal.woff2",
+    "source-serif-4-cyrillic-600-italic.woff2",
   ],
 };
 export const FONT_FILES = Object.values(FONT_PACKAGES).flat();
