@@ -802,6 +802,23 @@ html[data-theme="light"] .screen.title {
   gap: clamp(0.35rem, 1.4vw, 0.75rem);
 }
 
+/* Discord and GitHub on the title screen (chrome.ts communityLinks), beside
+   the instruments with a wider gap than those keep between themselves. */
+.topbar-community {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  margin-left: auto;
+  margin-right: 0.25rem;
+}
+/* The sheet rings a focused button (controls.css); these are links. */
+.topbar-community .icon-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gold-500) 60%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) { .topbar-community { display: none; } }
+
 /* The language picker wears the round instruments' face (.icon-btn in
    home.css: 40 px tall, the same rim, fill and day colors), stretched into a
    pill for its globe and code, one width for every code so the row does

@@ -2,6 +2,7 @@ import { shellButton, shellElement } from "./dom.js";
 // The frame around every screen: the topbar with its hamburger and brand,
 // the page column screens render into, the back link, intro block and form
 // card, the invite banner, and the footer with the updater controls.
+import { DISCORD_URL, GITHUB_URL } from "../shared/project-links.js";
 import type { UpdateStatus } from "../shared/types";
 import { brandMark, button, chip, el, icon, iconButton, spinner } from "./dom.js";
 import { renderDrawer, toggleDrawer } from "./drawer.js";
@@ -177,6 +178,28 @@ function languageControl(): HTMLElement {
   return wrap;
 }
 
+// The project's Discord and GitHub, on the title screen only: every other
+// screen is a task, and these leave the app for the system browser. They
+// stand apart from the app's own instruments, so the tour's light on those
+// (topbar-tools) takes in only what its card speaks of. A narrow window has
+// no room for them beside the instruments (style.css .topbar-community);
+// the footer carries both links on every width.
+function communityLinks(): HTMLElement {
+  const wrap = el("div", "topbar-community");
+  for (const [name, label, href] of [
+    ["discord", "Join us on Discord", DISCORD_URL],
+    ["github", "Open Game Master on GitHub", GITHUB_URL],
+  ] as const) {
+    const link = localizeShellLabel(el("a", "icon-btn"), label);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.append(icon(name));
+    wrap.append(link);
+  }
+  return wrap;
+}
+
 // The frame's constant row, the same one the title screen wears: the
 // closed book, the spaced-caps wordmark and the language picker on the
 // left; on the right the
@@ -198,6 +221,7 @@ export function topbar(): HTMLElement {
   const left = el("div", "topbar-brand");
   left.append(brand, languageControl());
   bar.append(left);
+  if (atHome) bar.append(communityLinks());
   const tools = el("div", "meta tools");
   tools.dataset.tour = "topbar-tools";
   if (!atHome) tools.append(localizeShellLabel(iconButton("home", "Home", goHome), "Home"));
@@ -523,16 +547,15 @@ export function repaintUpdatePopup(): void {
   if (updatePopup) updatePopupPaint?.();
 }
 
-// The legal links and the source, the same three the server's home ends
-// on. GitHub is the main repository, where the issues, the docs and the
-// contributors are, not the apps' own. Both hosts hand an off-origin link to
-// the system browser.
+// The legal links, the source and the community. Both hosts hand an
+// off-origin link to the system browser.
 export function legalLinks(): HTMLElement[] {
   const links: HTMLElement[] = [];
   for (const [label, href] of [
     ["Privacy policy", "https://opengamemaster.com/privacy/"],
     ["Terms of service", "https://opengamemaster.com/terms/"],
-    ["GitHub", "https://github.com/Lebbitheplow/open-game-master"],
+    ["GitHub", GITHUB_URL],
+    ["Discord", DISCORD_URL],
   ] as const) {
     const link = localizeShellText(el("a", "foot-link"), label);
     link.href = href;
