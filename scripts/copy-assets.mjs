@@ -5,19 +5,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fontsToRem, serverDir } from "./build-renderer.mjs";
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(repo, "dist", "renderer");
 fs.mkdirSync(outDir, { recursive: true });
-for (const name of [
-  "index.html",
-  "bluetooth-picker.html",
-  "style.css",
-  "controls.css",
-  "home.css",
-  "story.webp",
-]) {
+for (const name of ["index.html", "bluetooth-picker.html", "story.webp"]) {
   fs.copyFileSync(path.join(repo, "src", "renderer", name), path.join(outDir, name));
+}
+// The shell's sheets with their pixel font sizes as rem, so Text size
+// reaches the home, servers and Settings as it does the game's screens.
+const toRem = await fontsToRem(serverDir());
+for (const name of ["style.css", "controls.css", "home.css"]) {
+  fs.writeFileSync(path.join(outDir, name), toRem(fs.readFileSync(path.join(repo, "src", "renderer", name), "utf8")));
 }
 
 // `resolve` finds a package's folder: the desktop build reads this repo's

@@ -141,8 +141,12 @@ export function splitDeclarations(body) {
 // theme and every low effects rule were dead inside the apps.
 // The visual themes (server 0.37.0) add data-appearance, data-theme-base and
 // data-theme-ornaments on <html> (the last two are read by the data-theme
-// prefix below), and test them inside :not() and :where() too.
-const ATTRIBUTE = String.raw`\[data-(?:theme|effects|appearance)[^\]]*\]`;
+// prefix below), and test them inside :not() and :where() too. The reader's
+// display choices (server 0.47.0) add data-reduced-motion and
+// data-lettering: the server's `html[data-lettering="plain"] body` must stay
+// a rule about <html>, or Plain asks the game root for an attribute it never
+// carries.
+const ATTRIBUTE = String.raw`\[data-(?:theme|effects|appearance|reduced-motion|lettering)[^\]]*\]`;
 const DOCUMENT_ATTRIBUTE = new RegExp(String.raw`^(html|:root)?((?:${ATTRIBUTE}|:not\(${ATTRIBUTE}\))+)(?=$|[\s>+~:.#[])`);
 // ":where([data-appearance])": the themes' material defaults, kept at zero
 // specificity so every theme's own values win over them.

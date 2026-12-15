@@ -15,11 +15,12 @@ const www = path.join(mobile, "www");
 // The same compile options as the desktop renderer (JSX through Preact),
 // and Preact itself resolvable from this package's own node_modules when
 // CI installs only these.
-const { buildGameCss, gameBuildOptions, rendererBuildOptions, serverDir } = await import(
+const { buildGameCss, fontsToRem, gameBuildOptions, serverDir, shellBuildOptions } = await import(
   pathToFileURL(path.join(repo, "scripts", "build-renderer.mjs")).href
 );
 const { buildThemeTokens } = await import(pathToFileURL(path.join(repo, "scripts", "theme-tokens.mjs")).href);
-const shared = { ...rendererBuildOptions, nodePaths: [path.join(mobile, "node_modules")] };
+const server = serverDir();
+const shared = { ...shellBuildOptions(server), nodePaths: [path.join(mobile, "node_modules")] };
 
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(www, { recursive: true });
@@ -66,20 +67,22 @@ for (const name of ["app", "topo"]) {
 // The native game screens (src/renderer/game): the host's own pages,
 // bundled from the sibling server checkout the same way the desktop shell
 // does, with their stylesheet.
-const server = serverDir();
 const game = gameBuildOptions(server);
 await build({
   ...game,
   nodePaths: [...game.nodePaths, path.join(mobile, "node_modules")],
   outdir: path.join(www, "game"),
 });
-buildGameCss(server, path.join(www, "game"));
+await buildGameCss(server, path.join(www, "game"));
 buildThemeTokens(server, path.join(www, "game"));
 
 // The shell's own sheets are written for people to read (home.css is about
 // half comments); the APK carries them minified, as it does every script.
+// Their pixel font sizes become rem, so Text size reaches the shell's own
+// screens too (build-renderer.mjs fontsToRem).
+const toRem = await fontsToRem(server);
 for (const name of ["style.css", "controls.css", "home.css"]) {
-  const css = fs.readFileSync(path.join(repo, "src", "renderer", name), "utf8");
+  const css = toRem(fs.readFileSync(path.join(repo, "src", "renderer", name), "utf8"));
   const { code } = await transform(css, { loader: "css", minify: true });
   fs.writeFileSync(path.join(www, name), code);
 }

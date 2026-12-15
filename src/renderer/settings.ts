@@ -824,7 +824,7 @@ export function renderSettings(): void {
       const jump = shellElement("button", "settings-jump", group.label);
       jump.type = "button";
       jump.addEventListener("click", () => {
-        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reducedMotion === "reduce";
         document.getElementById(group.id)?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
       });
       contents.append(jump);

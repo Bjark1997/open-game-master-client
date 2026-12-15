@@ -83,6 +83,13 @@ test("scopePrelude keeps the document's theme and effects attributes on <html>",
   assert.equal(scopePrelude('[data-state="open"] .x'), '[data-state="open"] .x');
 });
 
+test("scopePrelude keeps the reader's display choices on <html>", () => {
+  // Server 0.47.0: Reading font and Motion live on <html>. Left to nest,
+  // Plain asked the game root for data-lettering and never took.
+  assert.equal(scopePrelude('html[data-lettering="plain"] body'), 'html[data-lettering="plain"] &');
+  assert.equal(scopePrelude('html[data-reduced-motion="reduce"] .x'), 'html[data-reduced-motion="reduce"] & .x');
+});
+
 test("scopePrelude keeps the visual theme's attributes on <html>, inside :not() and :where() too", () => {
   // Server 0.37.0's appearance themes: data-appearance, data-theme-base and
   // data-theme-ornaments on <html>. Left to nest, every palette was dead.

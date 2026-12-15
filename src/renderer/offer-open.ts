@@ -19,7 +19,7 @@ function revealCard(offerId: string): void {
   const look = (): void => {
     const card = document.querySelector(selector);
     if (card) {
-      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.reducedMotion !== "reduce";
       card.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
       return;
     }

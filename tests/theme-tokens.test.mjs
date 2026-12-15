@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { themeTokens } from "../scripts/theme-tokens.mjs";
-import { bootTheme } from "../dist/shared/theme-boot.js";
+import { bootDisplay, bootTheme } from "../dist/shared/theme-boot.js";
 
 test("themeTokens lifts each theme's custom properties to <html> and drops the rest", () => {
   const css = `
@@ -29,4 +29,16 @@ test("bootTheme takes the saved theme and brightness, else Arcane and the system
   assert.deepEqual(bootTheme(null, null, true), { appearance: "arcane", theme: "light" });
   assert.deepEqual(bootTheme(null, null, false), { appearance: "arcane", theme: "dark" });
   assert.deepEqual(bootTheme('x"]{}', "sepia", false), { appearance: "arcane", theme: "dark" });
+});
+
+test("bootDisplay lays the reader's Text size, Reading font and Motion as the game screens will", () => {
+  assert.deepEqual(bootDisplay(null, null, null, false), { fontSize: "", scale: 1, lettering: "book", still: false });
+  assert.deepEqual(bootDisplay("1.5", "plain", "still", false), { fontSize: "150%", scale: 1.5, lettering: "plain", still: true });
+  assert.deepEqual(bootDisplay("1.25", "book", "low", false), { fontSize: "125%", scale: 1.25, lettering: "book", still: false });
+  // Out of range or nonsense: clamped as theme-mode.ts clamps it.
+  assert.equal(bootDisplay("3", null, null, false).scale, 1.5);
+  assert.equal(bootDisplay("0.5", null, null, false).scale, 0.9);
+  assert.equal(bootDisplay("big", "fancy", "wobbly", false).fontSize, "");
+  // The device's own reduced motion is Still whatever was picked.
+  assert.equal(bootDisplay(null, null, "full", true).still, true);
 });
