@@ -69,6 +69,8 @@ export interface HomeCacheEntry {
   canCreate?: boolean;
   // Absent in caches written before the server said: offered.
   offersStory?: boolean;
+  // Absent in caches written before servers kept a sanctuary: not offered.
+  offersSanctuary?: boolean;
 }
 
 export type HomeCache = Record<string, HomeCacheEntry>;
@@ -308,6 +310,9 @@ export interface Classification {
   // Whether it has an AI storyteller (Quick start is AI-run); a server that
   // does not say (before 0.27.3) is taken to have one.
   offersStory: boolean;
+  // Whether it keeps a sanctuary for the creatures your characters gather
+  // (server 0.48): a server that does not say has none.
+  offersSanctuary: boolean;
   error: string;
 }
 
@@ -321,16 +326,20 @@ export function parseOffersStory(body: unknown): boolean {
   return value !== false;
 }
 
+export function parseOffersSanctuary(body: unknown): boolean {
+  return (body as { offersSanctuary?: unknown } | null)?.offersSanctuary === true;
+}
+
 export function classifyOutcome(outcome: FetchOutcome, origin: string): Classification {
   if (outcome.kind === "skipped") {
-    return { status: outcome.status, campaigns: null, canCreate: true, offersStory: true, error: outcome.error };
+    return { status: outcome.status, campaigns: null, canCreate: true, offersStory: true, offersSanctuary: false, error: outcome.error };
   }
-  if (outcome.kind === "failed") return { status: "offline", campaigns: null, canCreate: true, offersStory: true, error: outcome.error };
+  if (outcome.kind === "failed") return { status: "offline", campaigns: null, canCreate: true, offersStory: true, offersSanctuary: false, error: outcome.error };
   if (outcome.status === 401 || outcome.status === 403) {
-    return { status: "needsLogin", campaigns: null, canCreate: true, offersStory: true, error: "" };
+    return { status: "needsLogin", campaigns: null, canCreate: true, offersStory: true, offersSanctuary: false, error: "" };
   }
   if (outcome.status < 200 || outcome.status >= 300) {
-    return { status: "offline", campaigns: null, canCreate: true, offersStory: true, error: `${origin} answered ${outcome.status}.` };
+    return { status: "offline", campaigns: null, canCreate: true, offersStory: true, offersSanctuary: false, error: `${origin} answered ${outcome.status}.` };
   }
   const campaigns = parseCampaigns(outcome.body, origin);
   if (!campaigns) {
@@ -339,6 +348,7 @@ export function classifyOutcome(outcome: FetchOutcome, origin: string): Classifi
       campaigns: null,
       canCreate: true,
       offersStory: true,
+      offersSanctuary: false,
       error: `${origin} did not answer with a campaign list.`,
     };
   }
@@ -347,6 +357,7 @@ export function classifyOutcome(outcome: FetchOutcome, origin: string): Classifi
     campaigns,
     canCreate: parseCanCreate(outcome.body),
     offersStory: parseOffersStory(outcome.body),
+    offersSanctuary: parseOffersSanctuary(outcome.body),
     error: "",
   };
 }
@@ -375,6 +386,7 @@ export function resolveHost(
     campaigns: result.campaigns ?? cached?.campaigns ?? [],
     canCreate: fresh ? result.canCreate : (cached?.canCreate ?? true),
     offersStory: fresh ? result.offersStory : (cached?.offersStory ?? true),
+    offersSanctuary: fresh ? result.offersSanctuary : (cached?.offersSanctuary ?? false),
   };
 }
 
@@ -399,6 +411,7 @@ export function hostFromCache(
     campaigns: cached?.campaigns ?? [],
     canCreate: cached?.canCreate ?? true,
     offersStory: cached?.offersStory ?? true,
+    offersSanctuary: cached?.offersSanctuary ?? false,
   };
 }
 
@@ -409,6 +422,7 @@ export function cacheEntryFor(host: HomeHost): HomeCacheEntry {
     lastSeenAt: host.lastSeenAt,
     canCreate: host.canCreate,
     offersStory: host.offersStory,
+    offersSanctuary: host.offersSanctuary,
   };
 }
 

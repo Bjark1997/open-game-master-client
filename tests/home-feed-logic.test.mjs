@@ -15,6 +15,7 @@ import {
   parseCampaigns,
   parseCanCreate,
   parseOffersStory,
+  parseOffersSanctuary,
   resolveHost, tableLookupOrigins } from "../dist/shared/home-feed-logic.js";
 
 const origin = "https://play.example";
@@ -226,6 +227,18 @@ test("the campaign list says whether the server has an AI storyteller; one that 
   const entry = cacheEntryFor(human);
   assert.equal(resolveHost(input, { kind: "failed", error: "down" }, entry, "2026-10-16T12:01:00.000Z").offersStory, false);
   assert.equal(hostFromCache(input, { status: "online", campaigns: [], lastSeenAt: null }).offersStory, true);
+});
+
+test("the campaign list says whether the server keeps a sanctuary; one that does not say keeps none", () => {
+  assert.equal(parseOffersSanctuary({ campaigns: [], offersSanctuary: true }), true);
+  assert.equal(parseOffersSanctuary({ campaigns: [] }), false);
+  assert.equal(parseOffersSanctuary(null), false);
+  const input = { id: "s1", kind: "server", name: "Shared", origin, username: "guest", token: "t" };
+  const keeper = resolveHost(input, { kind: "reply", status: 200, body: { campaigns: [], offersSanctuary: true } }, null, "2026-12-16T12:00:00.000Z");
+  assert.equal(keeper.offersSanctuary, true);
+  const entry = cacheEntryFor(keeper);
+  assert.equal(resolveHost(input, { kind: "failed", error: "down" }, entry, "2026-12-16T12:01:00.000Z").offersSanctuary, true, "remembered while the host is down");
+  assert.equal(hostFromCache(input, { status: "online", campaigns: [], lastSeenAt: null }).offersSanctuary, false);
 });
 
 test("responses classify: 401/403 need login, failures are offline, 2xx is online", () => {

@@ -97,6 +97,8 @@ const ROUTES: Route[] = [
   { pattern: "/workshop/:workshopId", load: () => import("@/app/workshop/[workshopId]/page"), skeleton: "hub" },
   { pattern: "/settings", load: () => import("@/app/settings/page") },
   { pattern: "/friends", load: () => import("@/app/friends/page"), skeleton: "list" },
+  // The sanctuary: the creatures a player's characters gathered (server 0.48).
+  { pattern: "/sanctuary", load: () => import("@/app/sanctuary/page") },
   { pattern: "/admin", load: () => import("@/app/admin/page") },
   // The guided setup: the admin panel's settings one question at a time,
   // for a server this app is signed in to as an admin.

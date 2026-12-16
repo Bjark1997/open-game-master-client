@@ -539,6 +539,8 @@ function menu(primary: HomeHost | null, feed: HomeFeed, focusJoin: () => void): 
     }
     items.push(
       { label: "Characters", glyph: "tab-characters", tour: "tile-characters", onClick: (btn) => openHost(primary, "/characters", btn) },
+      // The creatures your characters gathered, on a server that keeps them.
+      ...(primary.offersSanctuary ? [{ label: "Sanctuary", glyph: "skill-nature", tour: "tile-sanctuary", onClick: (btn: HTMLButtonElement) => openHost(primary, "/sanctuary", btn) }] : []),
       { label: "Workshop", glyph: "system-homebrew", tour: "tile-workshop", onClick: (btn) => openHost(primary, "/workshop", btn) },
       { label: "Rulebook", glyph: "system-rules", tour: "tile-rulebook", onClick: (btn) => openHost(primary, "/rulebook", btn) },
     );
