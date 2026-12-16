@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 // The shell pages load tsc output straight from disk. tsc emits a trailing
 // "export {}" for any file that only imports types, which a classic
@@ -40,6 +41,22 @@ test("every renderer page loads its scripts as modules", () => {
   }
 });
 
+// The require() calls a script makes, read from its syntax tree.
+function requireCalls(source) {
+  let calls = 0;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") calls += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("bundle.js", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS));
+  return calls;
+}
+
+test("a require() named in a string is not a call; one in code is", () => {
+  assert.equal(requireCalls(`console.error("ACTION NEEDED: require('iconv-lite').extendNodeEncodings()")`), 0);
+  assert.equal(requireCalls(`const fs = require("fs");`), 1);
+});
+
 test("compiled renderer scripts exist and would parse as modules", () => {
   for (const name of ["app.js", "topo.js", "bluetooth-picker.js"]) {
     assert.ok(fs.existsSync(path.join(rendererDist, name)), `${name} missing from dist/renderer`);
@@ -47,9 +64,10 @@ test("compiled renderer scripts exist and would parse as modules", () => {
   const scripts = walk(rendererDist).filter((file) => file.endsWith(".js"));
   assert.ok(scripts.length >= 3, "dist/renderer has no compiled scripts");
   for (const file of scripts) {
-    const source = fs.readFileSync(file, "utf8");
     // A module-only construct is fine now; a CommonJS require would not be.
-    assert.doesNotMatch(source, /\brequire\(/, `${path.relative(repo, file)} uses require()`);
+    // Calls are found by parsing, not by the text: the PDF book's font reader
+    // (@pdf-lib/fontkit) carries messages that only name require().
+    assert.equal(requireCalls(fs.readFileSync(file, "utf8")), 0, `${path.relative(repo, file)} uses require()`);
   }
 });
 

@@ -18,6 +18,15 @@ test("root-relative strings and same-origin absolute URLs are host paths", () =>
   assert.equal(hostRelativePath("not a url", "not a base"), null);
 });
 
+test("a file the page built itself stays in the page", () => {
+  // A blob: URL's origin is the page's own, so it looked like a host path,
+  // and the Android download bridge's fetch of a page-built PDF went to
+  // "<host>http://localhost/<uuid>".
+  assert.equal(hostRelativePath("blob:https://localhost/1db77b1b-762b-410c-9290-391e624cd52a", "https://localhost/index.html"), null);
+  assert.equal(hostRelativePath("blob:http://127.0.0.1:44363/1db77b1b", "http://127.0.0.1:44363/index.html"), null);
+  assert.equal(hostRelativePath("blob:null/1db77b1b", "file:///opt/odm/dist/renderer/index.html"), null);
+});
+
 test("a Request made by the page resolves to a host path", () => {
   const request = new globalThis.Request("https://localhost/api/campaigns/c1/messages", { method: "POST", body: "{}" });
   assert.equal(hostRelativePath(request.url, "https://localhost/index.html"), "/api/campaigns/c1/messages");
