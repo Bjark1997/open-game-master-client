@@ -621,6 +621,13 @@ export interface OdmBridge {
   // on desktop, so the share buttons are withheld rather than dead. False
   // means the sheet was dismissed or could not open.
   shareLink?(input: { title: string; text: string; url: string }): Promise<boolean>;
+  // The same sheet for a file the page built and the words to post with it
+  // (the server's Share dialog: a share card PNG, a character sheet PDF).
+  // Android only; the desktop has no share sheet, and the dialog there
+  // offers Save and Copy instead. base64 is the file's bytes; only a PNG or
+  // a PDF within 40 MB is taken. False when the person backed out or it
+  // could not be shared (the app has said why).
+  shareFile?(input: { name: string; mime: string; base64: string; text: string; title: string }): Promise<boolean>;
   // Portal mode (src/shared/portal-logic.ts): worlds load their screens
   // from the app's bundled server and only game data travels to the host.
   // On by default; a host too old for it opens its own pages regardless.
