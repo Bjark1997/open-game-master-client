@@ -148,7 +148,9 @@ type ViewTransitionDocument = Document & {
 
 function withViewTransition(root: HTMLElement, update: () => void): void {
   const start = (document as ViewTransitionDocument).startViewTransition;
-  if (!start || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // Still (Settings > Appearance > Motion) asks for no motion as the
+  // device's own setting does.
+  if (!start || window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reducedMotion === "reduce") {
     update();
     return;
   }

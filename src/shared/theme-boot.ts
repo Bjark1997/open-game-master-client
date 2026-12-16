@@ -13,10 +13,23 @@ export interface BootTheme {
 // Arcane: outside a campaign "Follow campaign" means Arcane. Brightness is
 // odm.theme, else the system's. An id themes.css has no palette for paints
 // with the shell's Arcane fallbacks, so only its shape is checked here.
-export function bootTheme(storedAppearance: string | null, storedTheme: string | null, prefersLight: boolean): BootTheme {
-  const appearance = storedAppearance && /^[a-z][a-z0-9-]{0,31}$/.test(storedAppearance) ? storedAppearance : "arcane";
+// A player's own theme (custom:<id>, server 0.47.0) is laid as the built-in
+// theme it was copied from, which its look names (odm.appearance-look); its
+// colours and pictures come with the game screens.
+export function bootTheme(storedAppearance: string | null, storedTheme: string | null, prefersLight: boolean, storedLook: string | null = null): BootTheme {
+  const named = storedAppearance?.startsWith("custom:") ? lookBase(storedLook) : storedAppearance;
+  const appearance = named && /^[a-z][a-z0-9-]{0,31}$/.test(named) ? named : "arcane";
   const theme = storedTheme === "dark" || storedTheme === "light" ? storedTheme : prefersLight ? "light" : "dark";
   return { appearance, theme };
+}
+
+function lookBase(storedLook: string | null): string | null {
+  try {
+    const base = (JSON.parse(storedLook ?? "") as { base?: unknown } | null)?.base;
+    return typeof base === "string" ? base : null;
+  } catch {
+    return null;
+  }
 }
 
 // The reader's display choices (the server's Settings > Appearance: Text

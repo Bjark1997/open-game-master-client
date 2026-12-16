@@ -267,7 +267,7 @@ function layBrightness(theme: "dark" | "light"): void {
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
 }
-const boot = bootTheme(readPreference("odm.appearance"), readPreference("odm.theme"), lightScheme.matches);
+const boot = bootTheme(readPreference("odm.appearance"), readPreference("odm.theme"), lightScheme.matches, readPreference("odm.appearance-look"));
 if (!document.documentElement.dataset.appearance) document.documentElement.dataset.appearance = boot.appearance;
 layBrightness(boot.theme);
 // Text size, Reading font and Motion, laid now for the same reason. Still

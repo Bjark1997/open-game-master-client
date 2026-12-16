@@ -28,6 +28,9 @@ test("bootTheme takes the saved theme and brightness, else Arcane and the system
   assert.deepEqual(bootTheme("woodland", "light", false), { appearance: "woodland", theme: "light" });
   assert.deepEqual(bootTheme(null, null, true), { appearance: "arcane", theme: "light" });
   assert.deepEqual(bootTheme(null, null, false), { appearance: "arcane", theme: "dark" });
+  // A player's own theme opens in the theme it was copied from.
+  assert.deepEqual(bootTheme("custom:abc", "dark", false, JSON.stringify({ id: "abc", base: "woodland" })), { appearance: "woodland", theme: "dark" });
+  assert.deepEqual(bootTheme("custom:abc", "dark", false, "not json"), { appearance: "arcane", theme: "dark" });
   assert.deepEqual(bootTheme('x"]{}', "sepia", false), { appearance: "arcane", theme: "dark" });
 });
 
