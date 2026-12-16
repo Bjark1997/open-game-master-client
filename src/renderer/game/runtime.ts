@@ -7,7 +7,8 @@
 import type { HostClient, StreamStop } from "../api/host.js";
 import type { SseEvent } from "../../shared/sse.js";
 import { hostRelativePath } from "../../shared/host-fetch.js";
-import { rewriteCssUrls, rootRelativeCssUrls } from "../../shared/css-urls.js";
+import { rewriteCssUrls } from "../../shared/css-urls.js";
+import { BLANK_IMAGE, createCssUrlSwap } from "../../shared/css-url-swap.js";
 import { options } from "preact";
 import { localAsset } from "./local-assets.js";
 import { answersLocally, assetContentType } from "../../shared/local-assets.js";
@@ -32,9 +33,6 @@ const MEDIA_ATTRS = ["src", "poster"];
 const SVG_IMAGE_ATTRS = ["href"];
 const MEDIA_SELECTOR = "img, audio, video, source, image";
 const SVG_NS = "http://www.w3.org/2000/svg";
-// What an SVG <image> shows while its protected picture is fetched: one
-// transparent pixel, so nothing is asked of the app's own origin.
-const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 let active: HostClient | null = null;
 let nativeFetch: typeof fetch | null = null;
@@ -68,40 +66,19 @@ function isRootRelative(url: string): boolean {
 // same way, as custom properties: `--theme-art-texture: url("/assets/themes/
 // ...")` on <html> (theme-mode.ts applyTheme) and on each appearance picker
 // thumbnail. Those take the same road, one property at a time.
-const cssUrlsWritten = new WeakMap<Element, Map<string, string>>();
+const fixCssUrls = createCssUrlSwap<HTMLElement>({
+  direct: addressNow,
+  fetched: (hostPath) => (active ? objectUrlFor(active, hostPath) : null),
+  hold,
+});
 
-function fixCssUrls(element: HTMLElement, property: string): void {
-  const value = element.style.getPropertyValue(property);
-  const written = cssUrlsWritten.get(element) ?? new Map<string, string>();
-  cssUrlsWritten.set(element, written);
-  // Our own rewrite comes back through the observer; nothing to do twice.
-  if (!value || written.get(property) === value) return;
-  if (!rootRelativeCssUrls(value).length) return;
+// The address for a path that needs no wait, or null.
+function addressNow(hostPath: string): string | null {
+  const local = localAsset(hostPath);
+  if (local) return local;
   const client = active;
-  const protectedPaths: string[] = [];
-  const fixed = rewriteCssUrls(value, (hostPath) => {
-    const local = localAsset(hostPath);
-    if (local) return local;
-    if (!client) return null;
-    if (!mustFetch(client) && PUBLIC_PREFIXES.some((prefix) => hostPath.startsWith(prefix))) return `${client.origin}${hostPath}`;
-    protectedPaths.push(hostPath);
-    return null;
-  });
-  written.set(property, fixed);
-  if (fixed !== value) element.style.setProperty(property, fixed);
-  if (!client) return;
-  for (const hostPath of protectedPaths) {
-    void objectUrlFor(client, hostPath).then((url) => {
-      // The page may have painted something else meanwhile; only the value
-      // this call wrote is swapped.
-      const current = element.style.getPropertyValue(property);
-      if (!url || current !== written.get(property) || !current.includes(hostPath)) return;
-      hold(element, url);
-      const swapped = rewriteCssUrls(current, (path) => (path === hostPath ? url : null));
-      written.set(property, swapped);
-      element.style.setProperty(property, swapped);
-    });
-  }
+  if (client && !mustFetch(client) && PUBLIC_PREFIXES.some((prefix) => hostPath.startsWith(prefix))) return `${client.origin}${hostPath}`;
+  return null;
 }
 
 // The same road before a value is ever written, for every address that
@@ -115,13 +92,7 @@ function fixCssUrls(element: HTMLElement, property: string): void {
 // its object URL.
 function cssValueAsDrawn(value: string): string {
   if (!value.includes("url(")) return value;
-  const client = active;
-  return rewriteCssUrls(value, (hostPath) => {
-    const local = localAsset(hostPath);
-    if (local) return local;
-    if (client && !mustFetch(client) && PUBLIC_PREFIXES.some((prefix) => hostPath.startsWith(prefix))) return `${client.origin}${hostPath}`;
-    return null;
-  });
+  return rewriteCssUrls(value, addressNow);
 }
 
 // Every element the screens draw passes through Preact's vnode hook with its
@@ -695,16 +666,21 @@ export function installLocalAssets(root: HTMLElement): () => void {
 // without one, and the app carries every theme's pictures itself. A value is
 // rewritten as it is set: an observer runs too late when another one (the
 // shell's data-theme watcher) reads the styles first, and each pick of a theme
-// asked the app's own origin for its four pictures. The observer stays for a
-// path the app does not carry.
+// asked the app's own origin for its four pictures. A picture the app does not
+// carry (a player's own theme) is taken off in the same breath and comes back
+// once it is fetched; laid before a host is connected, it waits for
+// installRuntime.
 let rootObserver: MutationObserver | null = null;
 
 export function installThemeArt(): void {
   const style = document.documentElement.style;
   if (!Object.hasOwn(style, "setProperty")) {
     const set = style.setProperty.bind(style);
-    style.setProperty = (property: string, value: string | null, priority?: string) =>
-      set(property, property.startsWith("--") && value ? rewriteCssUrls(value, localAsset) : value, priority);
+    style.setProperty = (property: string, value: string | null, priority?: string) => {
+      const art = property.startsWith("--") && value;
+      set(property, art ? rewriteCssUrls(value, localAsset) : value, priority);
+      if (art) fixCssUrls(document.documentElement, property);
+    };
   }
   fixBackgroundImage(document.documentElement);
   rootObserver ??= new MutationObserver(() => fixBackgroundImage(document.documentElement));
@@ -733,6 +709,8 @@ export function installRuntime(client: HostClient, options: { onSessionLost?: ()
   observer ??= new MutationObserver(onMutations);
   observer.observe(document.body, WATCHED);
   scan(document.body);
+  // The theme was laid as the app started, before this host was known.
+  fixBackgroundImage(document.documentElement);
 }
 
 export function activeHost(): HostClient | null {
