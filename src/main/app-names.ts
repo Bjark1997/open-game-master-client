@@ -1,9 +1,7 @@
-// The app was Open Dungeon Master until October 2026, and installs from
-// before the rename still carry that name's identifiers. A build knows both
-// so it can update those installs, and move a flatpak across to the new id
-// (updater.ts flatpakMoveCommand). The LEGACY_ ones go, with the release
-// files published under the old names (release.yml), once those installs
-// have moved.
+// The app was Open Dungeon Master until October 2026. Releases ship under
+// the new names only; the LEGACY_ ones are kept so Add to Steam still
+// claims a shortcut written for the flatpak from before the rename, and
+// points it at this app (steam-shortcut.ts).
 export const APP_ID = "com.opengamemaster.client";
 export const LEGACY_APP_ID = "com.opendungeonmaster.client";
 // The package name (package.json): every release file's name starts with

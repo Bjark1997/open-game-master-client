@@ -26,8 +26,6 @@ extraResources:
   - from: build/steam
     to: steam
 asar: true
-# A Linux build also answers to its program's old name (scripts/after-pack.mjs).
-afterPack: scripts/after-pack.mjs
 # One 1024px source, rendered from build/icon.svg by scripts/make-icons.mjs;
 # electron-builder converts it to .icns and .ico itself.
 icon: build/icon.png
@@ -84,21 +82,16 @@ snapcraft:
       - joystick
       - browser-support
 # The package from before the rename to Open Game Master was
-# open-dungeon-master-client, in /opt/Open Dungeon Master: this one replaces
-# it instead of installing beside it, and carries its program path as a link
-# to the new program, the path that app's updater restarts once the package
-# manager is done (src/main/updater.ts installPackage). The link is a file,
-# not the old folder: rpm cannot turn a folder into a link.
+# open-dungeon-master-client: this one replaces it instead of installing
+# beside it.
 deb:
   fpm:
     - --replaces=open-dungeon-master-client
     - --conflicts=open-dungeon-master-client
-    - build/linux/legacy-program=/opt/Open Dungeon Master/open-dungeon-master-client
 rpm:
   fpm:
     # fpm writes Obsoletes for an rpm's --replaces.
     - --replaces=open-dungeon-master-client
-    - build/linux/legacy-program=/opt/Open Dungeon Master/open-dungeon-master-client
 # Built separately in CI via --linux flatpak (needs flatpak-builder plus the
 # freedesktop runtime and Electron base app installed); not part of the
 # default linux target list so dist:linux keeps working without them.

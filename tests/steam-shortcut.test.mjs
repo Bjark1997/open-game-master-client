@@ -16,7 +16,6 @@ import {
   mergeLaunchOptions,
   mostRecentAccount,
   renamedLaunchOptions,
-  repointRenamedShortcut,
   shortcutAppId,
   stableAppImagePath,
   steamShortcutState,
@@ -522,7 +521,7 @@ test("the renamed flatpak takes over a shortcut to the old id, Steam's own --com
   assert.equal(stringOf(ours.node.entries, "LaunchOptions"), `run --branch=stable --arch=x86_64 --command=open-game-master-client ${FLATPAK}`);
 });
 
-test("a shortcut still on the old flatpak counts as missing for the renamed one, and moves with it", async () => {
+test("a shortcut still on the old flatpak counts as missing for the renamed one, and Add to Steam points it here", async () => {
   const legacyEntry = entry(
     0,
     n("appid", -777),
@@ -536,7 +535,7 @@ test("a shortcut still on the old flatpak counts as missing for the renamed one,
     const renamed = { kind: "flatpak", execPath: "", appImagePath: "", flatpakId: FLATPAK };
     assert.equal(await steamShortcutState(renamed, steam.home), "missing");
     assert.equal(await steamShortcutState({ ...renamed, flatpakId: LEGACY_FLATPAK }, steam.home), "found");
-    const result = await repointRenamedShortcut({ home: steam.home, artDir: ART_DIR }, steam.host);
+    const result = await addToSteam({ home: steam.home, artDir: ART_DIR, place: renamed, launchedBySteam: false, restart: true }, steam.host);
     assert.equal(result.ok, true);
     assert.equal(result.state, "updated");
     assert.deepEqual(steam.calls.filter((call) => call !== "isRunning" && call !== "wait"), ["shutdown", "start"]);
@@ -544,16 +543,6 @@ test("a shortcut still on the old flatpak counts as missing for the renamed one,
     assert.equal(stringOf(ours.node.entries, "FlatpakAppID"), FLATPAK);
     assert.equal(stringOf(ours.node.entries, "LaunchOptions"), `run ${FLATPAK}`);
     assert.equal(await steamShortcutState(renamed, steam.home), "found");
-  } finally {
-    await steam.cleanup();
-  }
-});
-
-test("with no shortcut to the old flatpak, the move leaves Steam alone", async () => {
-  const steam = await fakeHome({ running: true });
-  try {
-    assert.equal(await repointRenamedShortcut({ home: steam.home, artDir: ART_DIR }, steam.host), null);
-    assert.deepEqual(steam.calls, []);
   } finally {
     await steam.cleanup();
   }

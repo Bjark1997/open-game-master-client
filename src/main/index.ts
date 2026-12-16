@@ -1,10 +1,9 @@
 import path from "node:path";
 import fs from "node:fs";
-import os from "node:os";
 import { spawn } from "node:child_process";
 import { app, safeStorage, session, shell } from "electron";
 import { deckLaunchArgs, detectDeck, steamLaunched } from "../shared/deck";
-import { APP_ID, LEGACY_APP_ID } from "./app-names";
+import { APP_ID } from "./app-names";
 import { joinLinkFromArgv, parseJoinLink, type JoinLink } from "../shared/deep-link";
 import { LocalAiManager } from "./local-ai/manager";
 import { LocalServer } from "./local-server";
@@ -12,12 +11,9 @@ import { registerIpc, type ShellIpc } from "./ipc";
 import { applyPendingReset } from "./reset";
 import { LOCAL_SERVER_ID, ServerStore, type TokenCrypt } from "./servers";
 import { QuickTunnel } from "./tunnel";
-import { repointRenamedShortcut } from "./steam-shortcut";
-import { systemSteamHost } from "./steam-host";
 import {
   detectInstallKind,
   flatpakIsSystemWide,
-  flatpakMoveCommand,
   flatpakRelaunchCommand,
   packageFormatOf,
   Updater,
@@ -188,22 +184,6 @@ function main(): void {
     // A Steam Deck launch option goes along either way. The updater and
     // the reset (Settings, Troubleshooting) both leave this way.
     const launchedBySteam = steamLaunched(process.env);
-    // A flatpak from before the rename, started from the desktop, hands
-    // over to the renamed app once that is installed (flatpakMoveCommand),
-    // taking a Steam shortcut to it along first.
-    const flatpakCommand = async (id: string, system: boolean, args: string[]): Promise<[string, string[]]> => {
-      if (id !== LEGACY_APP_ID || launchedBySteam) return flatpakRelaunchCommand(id, args);
-      const installed = await new Promise<boolean>((resolve) => {
-        const probe = spawn("flatpak-spawn", ["--host", "flatpak", "info", APP_ID], { stdio: "ignore" });
-        probe.once("error", () => resolve(false));
-        probe.once("exit", (code) => resolve(code === 0));
-      });
-      if (!installed) return flatpakRelaunchCommand(id, args);
-      await repointRenamedShortcut({ home: os.homedir(), artDir: path.join(process.resourcesPath, "steam") }, systemSteamHost(true)).catch(
-        (err: unknown) => console.error("[rename] the Steam shortcut still starts the old app", err),
-      );
-      return flatpakMoveCommand(id, APP_ID, system, os.homedir(), args);
-    };
     const startFromHost = (command: string, args: string[]): void => {
       const child = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "ignore"] });
       let quitting = false;
@@ -224,7 +204,7 @@ function main(): void {
         app.quit();
         return;
       }
-      void flatpakCommand(flatpak.id, flatpak.system, deckLaunchArgs(process.argv)).then(([command, args]) => startFromHost(command, args));
+      startFromHost(...flatpakRelaunchCommand(flatpak.id, deckLaunchArgs(process.argv)));
     };
     const updater = new Updater(
       detectInstallKind(process.env, process.execPath, process.platform, app.isPackaged, packageType, process.windowsStore === true),

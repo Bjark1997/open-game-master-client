@@ -374,18 +374,6 @@ export async function steamShortcutState(place: InstallPlace, home: string): Pro
   return ours ? "found" : "missing";
 }
 
-// A flatpak moving to the renamed app takes its Steam shortcut along: the
-// entry that starts the old id is pointed at the new one, Steam closing and
-// opening again for it as for Add to Steam. null when there is none.
-export async function repointRenamedShortcut(
-  request: Pick<AddToSteamRequest, "home" | "artDir">,
-  host: SteamHost,
-): Promise<SteamAddResult | null> {
-  const legacy: InstallPlace = { kind: "flatpak", execPath: "", appImagePath: "", flatpakId: LEGACY_APP_ID };
-  if ((await steamShortcutState(legacy, request.home)) !== "found") return null;
-  return addToSteam({ ...request, place: { ...legacy, flatpakId: APP_ID }, launchedBySteam: false, restart: true }, host);
-}
-
 const BY_HAND = "Add it from Steam instead: Games, then Add a Non-Steam Game to My Library.";
 
 export async function addToSteam(request: AddToSteamRequest, host: SteamHost): Promise<SteamAddResult> {

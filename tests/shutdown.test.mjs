@@ -58,9 +58,7 @@ async function setupShutdown({ argv = [], profile = "" } = {}) {
     "./isolation": { isolateShellPages: () => {} },
     "../shared/deck": { detectDeck: () => ({ gameMode: false, active: false, device: false }), steamLaunched: () => false },
     "../shared/deep-link": { joinLinkFromArgv: () => null },
-    "./app-names": { APP_ID: "com.opengamemaster.client", LEGACY_APP_ID: "com.opendungeonmaster.client" },
-    "./steam-shortcut": { repointRenamedShortcut: async () => null },
-    "./steam-host": { systemSteamHost: () => ({}) },
+    "./app-names": { APP_ID: "com.opengamemaster.client" },
     "./local-ai/manager": { LocalAiManager: class { stop() { aiStops++; return ai.promise; } } },
     "./local-server": { LocalServer: class { stop() { localStops++; return local.promise; } } },
     // A reset the previous run asked for (src/main/reset.ts): none here.
