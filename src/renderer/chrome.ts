@@ -384,7 +384,6 @@ function rerenderHome(): void {
 export function updateNoteFor(update: UpdateStatus | null, latest = ""): string {
   if (!update) return `Version ${latest} is available.`;
   if (!update.available) return "You have the latest version.";
-  if (update.renamed && update.canDownload) return "Open Game Master is ready to install.";
   if (update.canSelfUpdate || update.canDownload) return `Version ${update.latest} is ready to install.`;
   return `Version ${update.latest} is available. ${update.instruction}`;
 }
@@ -435,7 +434,7 @@ export function updateControls(rerender: () => void): HTMLElement {
 }
 
 function installLabel(update: UpdateStatus): string {
-  return update.renamed ? "Install Open Game Master" : `Update to ${update.latest}`;
+  return `Update to ${update.latest}`;
 }
 
 // The update popup: a modal over whatever screen is up, so a new version is
@@ -461,27 +460,22 @@ export function showUpdatePopup(update: UpdateStatus): void {
   const scrim = el("div", "update-popup-scrim");
   scrim.setAttribute("role", "alertdialog");
   scrim.setAttribute("aria-modal", "true");
-  scrim.setAttribute("aria-label", update.renamed ? "Open Game Master" : "Update available");
+  scrim.setAttribute("aria-label", "Update available");
   const card = el("section", "update-popup card ornate");
   const canInstall = update.canSelfUpdate || update.canDownload;
   const note = el("p", "update-popup-note", "");
   const paint = () => {
     note.textContent = state.updateNote && state.updateNote !== updateNoteFor(update) ? state.updateNote : "";
   };
-  // A flatpak from before the rename is offered the renamed app instead
-  // (src/main/updater.ts renamedFlatpak).
-  const renamed = update.renamed && canInstall;
   card.append(
-    el("p", "eyebrow", renamed ? "New name" : "Update available"),
-    el("h2", "", renamed ? "Open Game Master" : `Version ${update.latest}`),
+    el("p", "eyebrow", "Update available"),
+    el("h2", "", `Version ${update.latest}`),
     el(
       "p",
       "sub",
-      renamed
-        ? "This app has a new name. Install it under that name to keep getting updates: your servers, worlds and settings move into it, a Steam shortcut to this app moves too (Steam closes for a moment), and this copy is removed."
-        : canInstall
-          ? `You are on ${update.current}. Hosts on a newer version may not open in an older app, so it is worth taking now.`
-          : `You are on ${update.current}. ${update.instruction}`,
+      canInstall
+        ? `You are on ${update.current}. Hosts on a newer version may not open in an older app, so it is worth taking now.`
+        : `You are on ${update.current}. ${update.instruction}`,
     ),
     note,
   );
