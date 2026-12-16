@@ -33,6 +33,13 @@
     readAccent();
     if (reducedMotion) draw(started);
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] });
+  new MutationObserver(() => {
+    const now = stillNow();
+    if (now === reducedMotion) return;
+    reducedMotion = now;
+    sync();
+    if (now) draw(started);
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduced-motion"] });
 
   function hash3(x: number, y: number, z: number): number {
     let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0;
@@ -75,7 +82,12 @@
     return valueNoise3(x, y, z) * 0.65 + valueNoise3(x * 2.1, y * 2.1, z * 1.7) * 0.35;
   }
 
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Still while the device asks for less motion or the reader picked Still
+  // (Settings > Appearance > Motion: app.ts and the game screens mark it on
+  // <html>), and live: picking Still stops the drift without a restart.
+  const stillNow = (): boolean =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reducedMotion === "reduce";
+  let reducedMotion = stillNow();
   let raf = 0;
   let lastDraw = 0;
   let cols = 0;
@@ -249,11 +261,11 @@
   }
 
   resize();
+  document.addEventListener("visibilitychange", onVisibility);
   if (reducedMotion) {
     draw(started);
   } else {
     raf = window.requestAnimationFrame(tick);
-    document.addEventListener("visibilitychange", onVisibility);
   }
   window.addEventListener("resize", onResize);
 })();

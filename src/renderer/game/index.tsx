@@ -9,6 +9,7 @@ import { Component, Suspense, lazy, useEffect, useMemo, type ComponentType, type
 import { render } from "preact";
 import { DeviceSettings } from "@/components/DeviceSettings";
 import { AppearancePicker } from "@/components/AppearancePicker";
+import { DisplayOptions } from "@/components/DisplayOptions";
 import { ConfirmHost } from "@/components/ui/ConfirmDialog";
 import { ThemePanelHost } from "@/components/ThemePanelHost";
 import { PageSkeleton, type SkeletonKind } from "@/components/PageSkeleton";
@@ -364,11 +365,12 @@ export function mountDeviceSettings(root: HTMLElement): () => void {
 }
 
 // The visual theme and brightness (the server's AppearancePicker, the one
-// its account pages show), for the shell's own Settings: the choice is this
-// device's, and the shell's home, drawer and Settings follow it at once.
+// its account pages show), and under it Text size, Motion and Reading font
+// (DisplayOptions), for the shell's own Settings: the choices are this
+// device's, and the shell's home, drawer and Settings follow them at once.
 export function mountAppearance(root: HTMLElement): () => void {
   const release = installLocalAssets(root);
-  render(<AppearancePicker />, root);
+  render(<><AppearancePicker /><DisplayOptions /></>, root);
   return () => {
     render(null, root);
     release();

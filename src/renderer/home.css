@@ -349,7 +349,7 @@
   align-items: center;
   gap: 14px;
   margin: 0;
-  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-family: var(--font-book);
   font-style: italic;
   font-size: clamp(1rem, 1.4vw, 1.2rem);
   color: var(--theme-night-stone-200, #dedbec);
@@ -369,7 +369,7 @@
 .tt-lede {
   margin: 0;
   max-width: 30rem;
-  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-family: var(--font-book);
   font-size: 1.05rem;
   line-height: 1.55;
   color: var(--tt-ink-soft);
@@ -587,7 +587,7 @@
 .tt-recap .tt-mono { animation: tt-rise var(--dur-move) var(--ease-settle) 1500ms backwards; }
 .tt-recap-text {
   margin: 0;
-  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-family: var(--font-book);
   font-size: 17px;
   line-height: 1.6;
   color: var(--theme-night-stone-200, #dedbec);
@@ -1758,6 +1758,11 @@ html[data-theme="light"] .tt-first > .topbar.tt-header .wordmark { color: var(--
   min-height: calc(100dvh - var(--game-top));
 }
 .page .game-root { background: transparent; height: auto; }
+/* The Reading font picker sets its Book button in the engraved face even
+   while Plain is on, so the choice shows itself. The server keeps that face
+   in --font-book-display on <html>; here <html> is not the game's root, and
+   the root's own --font-display is the one Plain replaces, so it is named. */
+html .game-root { --font-book-display: "Cinzel", Georgia, "Times New Roman", serif; }
 /* The server's body rule (overflow-y: auto; overscroll-behavior: none) lands
    on this element once the sheet is confined. Here that made a scroll
    container that never overflows and never hands the wheel on: a tall page

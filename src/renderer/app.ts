@@ -12,7 +12,8 @@ import {
   updateNoteFor,
 } from "./chrome.js";
 import { closeDrawer, createDrawer, isDrawerOpen, toggleDrawer } from "./drawer.js";
-import { bootTheme } from "../shared/theme-boot.js";
+import { bootDisplay, bootTheme } from "../shared/theme-boot.js";
+import { setStillSheets } from "@/lib/motion-still";
 import { startGamepad } from "./gamepad.js";
 import { showShellToast } from "./toast.js";
 import { renderHome } from "./home.js";
@@ -269,6 +270,18 @@ function layBrightness(theme: "dark" | "light"): void {
 const boot = bootTheme(readPreference("odm.appearance"), readPreference("odm.theme"), lightScheme.matches);
 if (!document.documentElement.dataset.appearance) document.documentElement.dataset.appearance = boot.appearance;
 layBrightness(boot.theme);
+// Text size, Reading font and Motion, laid now for the same reason. Still
+// opens the shell's own reduced-motion rules as well as the game's: the
+// server's motion-still.ts, shared with the game bundle through the window.
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const display = bootDisplay(readPreference("odm.ui-scale"), readPreference("odm.lettering"), readPreference("odm:effects"), reduceMotion.matches);
+document.documentElement.style.fontSize = display.fontSize;
+document.documentElement.style.setProperty("--ui-scale", String(display.scale));
+if (display.lettering === "plain") document.documentElement.dataset.lettering = "plain";
+// data-reduced-motion, as the game screens' effects-mode.ts lays it (never
+// data-motion, which marks an element the press answers).
+if (display.still) document.documentElement.dataset.reducedMotion = "reduce";
+setStillSheets(display.still && !reduceMotion.matches);
 lightScheme.addEventListener("change", () => {
   const saved = readPreference("odm.theme");
   if (saved !== "dark" && saved !== "light") layBrightness(lightScheme.matches ? "light" : "dark");

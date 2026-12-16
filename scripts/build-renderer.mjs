@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { scopeCss } from "./scope-css.mjs";
 import { buildThemeTokens } from "./theme-tokens.mjs";
 import { serverDir as findServerDir } from "./server-dir.mjs";
@@ -224,7 +224,27 @@ export function gameBuildOptions(server) {
 // Tailwind over the server's components and the game shims, with the
 // server's own theme. The input is written beside the output because
 // @source paths are relative to the file that holds them.
-export function buildGameCss(server, outDir) {
+// Text size (the server's Settings > Appearance) sets the root font size,
+// which only rem lengths follow; the server's build turns every pixel font
+// size into rem (its scripts/lib/font-rem.mjs), and this does the same to
+// the sheets the apps build themselves: the game sheet Tailwind writes here
+// and the shell's own. A server from before 0.47.0 has no such file, and its
+// sheets are left as they were.
+export async function fontsToRem(server) {
+  const file = path.join(server, "scripts", "lib", "font-rem.mjs");
+  if (!fs.existsSync(file)) return (css) => css;
+  const { sheetFontsToRem } = await import(pathToFileURL(file).href);
+  return sheetFontsToRem;
+}
+
+// The shell's own scripts read one module of the server's
+// (src/lib/motion-still.ts, laying Motion: Still from the first frame), by
+// the same "@/" the game screens use.
+export function shellBuildOptions(server) {
+  return { ...rendererBuildOptions, alias: { "@": path.join(server, "src") } };
+}
+
+export async function buildGameCss(server, outDir) {
   const entry = path.join(outDir, "game-entry.css");
   const rel = (target) => path.relative(outDir, target).split(path.sep).join("/");
   // The server's stylesheet is copied in rather than imported: its own
@@ -272,7 +292,8 @@ export function buildGameCss(server, outDir) {
   // to the host for each one in a world.
   copyLocalAssets(server, outDir);
   const local = fs.readFileSync(out, "utf8").replace(/url\((["']?)\/assets\/ui\//g, "url($1./ui-art/");
-  fs.writeFileSync(out, scopeCss(local, ".game-root"));
+  const toRem = await fontsToRem(server);
+  fs.writeFileSync(out, scopeCss(toRem(local), ".game-root"));
 }
 
 export function copyLocalAssets(server, outDir) {
@@ -289,18 +310,18 @@ export function copyLocalAssets(server, outDir) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const outDir = path.join(repo, "dist", "renderer");
+  const server = serverDir();
   for (const name of RENDERER_ENTRIES) {
     await build({
-      ...rendererBuildOptions,
+      ...shellBuildOptions(server),
       entryPoints: [path.join(repo, "src", "renderer", `${name}.ts`)],
       format: "esm",
       outfile: path.join(outDir, `${name}.js`),
     });
   }
-  const server = serverDir();
   fs.rmSync(path.join(outDir, "game"), { recursive: true, force: true });
   await build({ ...gameBuildOptions(server), outdir: path.join(outDir, "game") });
-  buildGameCss(server, path.join(outDir, "game"));
+  await buildGameCss(server, path.join(outDir, "game"));
   buildThemeTokens(server, path.join(outDir, "game"));
   console.log("renderer bundled");
 }

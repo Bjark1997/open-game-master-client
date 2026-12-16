@@ -186,6 +186,7 @@
   --background: var(--theme-night-background, #0a0817);
   --foreground: var(--theme-night-foreground, #e9e6f4);
   --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-book: "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-sans: "Ysabeau Office", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
@@ -212,13 +213,23 @@ html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
 }
+/* Reading font: Plain (the server's Settings > Appearance, laid on <html> by
+   app.ts and the game screens). The shell's engraved titles and book serif
+   give way to its interface face; the game's own sheet does the same inside
+   .game-root. */
+html[data-lettering="plain"] {
+  --font-display: var(--font-sans);
+  --font-book: var(--font-sans);
+}
 
 body {
   margin: 0;
   min-height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font: 15px/1.5 var(--font-sans);
+  /* 15px in rem, so the reader's Text size reaches it: the build turns
+     pixel font-size declarations to rem, not this shorthand. */
+  font: 0.9375rem/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   overscroll-behavior-y: none;

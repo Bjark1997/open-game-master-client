@@ -15,6 +15,19 @@ declare module "@/components/AppearancePicker" {
   export const AppearancePicker: ComponentType<Record<string, never>>;
 }
 
+// Text size, Motion and Reading font (server 0.47.0), under the theme
+// picker on the shell's Settings.
+declare module "@/components/DisplayOptions" {
+  import type { ComponentType } from "preact/compat";
+  export const DisplayOptions: ComponentType<Record<string, never>>;
+}
+
+// Motion: Still, laid by the shell at boot (app.ts) as well as by the game
+// screens: the server's src/lib/motion-still.ts, bundled into both.
+declare module "@/lib/motion-still" {
+  export function setStillSheets(on: boolean): void;
+}
+
 declare module "@/components/DeviceSettings" {
   import type { ComponentType } from "preact/compat";
   export const DeviceSettings: ComponentType<Record<string, never>>;
