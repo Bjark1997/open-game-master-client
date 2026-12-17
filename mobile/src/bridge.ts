@@ -1903,7 +1903,7 @@ const bridge: OdmBridge = {
     }),
   localConfigureAi: (setup) => localWorld.configureAi(setup),
   localAiSaved: () => localWorld.aiSaved(),
-  localAiModels: (apiKey) => localWorld.aiModels(String(apiKey ?? "")),
+  localAiModels: (apiKey, baseUrl) => localWorld.aiModels(String(apiKey ?? ""), typeof baseUrl === "string" ? baseUrl : undefined),
   localNarration: () => localWorld.narration(),
   localSetNarration: (choice) => localWorld.setNarration(choice),
   localNarrationSample: () => localWorld.sample(),

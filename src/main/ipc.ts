@@ -31,7 +31,7 @@ import {
   NO_SAVED_AI,
   STORY_MODELS_PATH,
   harnessPatch,
-  saveOpenAiDoor,
+  saveKeyDoor,
   currentAiSummary,
   savedAiFrom,
   storyModelsFrom,
@@ -1046,11 +1046,13 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
         await patchAdminSettings(local.origin, token, built.patch);
         return { ok: true };
       }
-      if (setup?.choice !== "openai") return { ok: true };
+      if (setup?.choice !== "key") return { ok: true };
       const origin = local.origin;
-      const saved = await saveOpenAiDoor(
+      const saved = await saveKeyDoor(
         {
-          choice: "openai",
+          choice: "key",
+          provider: str(setup.provider, 40),
+          baseUrl: str(setup.baseUrl, 500),
           apiKey: str(setup.apiKey, 400),
           model: str(setup.model, 200),
           utilityModel: str(setup.utilityModel, 200),
@@ -1071,13 +1073,14 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     }
   });
 
-  // The storyteller models the OpenAI key lists, for the door's model
-  // fields: the typed key, or the device's saved one when none is typed.
-  shellIpc.handle("local:ai-models", async (_event, apiKey: unknown) => {
+  // The storyteller models the key lists at its provider's address, for the
+  // door's model fields: the typed key, or the device's saved one when none
+  // is typed.
+  shellIpc.handle("local:ai-models", async (_event, apiKey: unknown, baseUrl: unknown) => {
     try {
       const token = store.token(LOCAL_SERVER_ID);
       if (!token || !local.origin) return fail(new Error("Set up the local account first."));
-      return storyModelsFrom(await postAdmin(local.origin, token, STORY_MODELS_PATH, storyModelsRequest(str(apiKey, 400))));
+      return storyModelsFrom(await postAdmin(local.origin, token, STORY_MODELS_PATH, storyModelsRequest(str(apiKey, 400), str(baseUrl, 500) || undefined)));
     } catch (err) {
       return fail(err);
     }

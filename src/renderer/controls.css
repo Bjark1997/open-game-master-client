@@ -452,6 +452,8 @@ details.tuning[open]:where(:not(.game-root *)) > summary::before { rotate: 225de
 details.tuning[open]:where(:not(.game-root *)) > :not(summary) { animation: fade-up 260ms var(--ease-snap, ease) both; }
 .check-row:where(:not(.game-root *)) {
   display: flex;
+  /* A row, beside its box: every form label is a column (above). */
+  flex-direction: row;
   align-items: flex-start;
   gap: 0.6rem;
   margin-top: 0.85rem;
@@ -460,6 +462,10 @@ details.tuning[open]:where(:not(.game-root *)) > :not(summary) { animation: fade
   cursor: pointer;
 }
 .check-row:where(:not(.game-root *)) > input { margin-top: 0.2rem; accent-color: var(--gold-500); width: 1rem; height: 1rem; }
+/* A form's row hidden while it cannot matter (the key door's address field
+   for a named provider, OpenAI's voices for another provider's key): the
+   rows' own display would otherwise outrank the hidden attribute. */
+form:where(:not(.game-root *)) [hidden] { display: none; }
 .progress.indeterminate:where(:not(.game-root *)) .progress-fill {
   width: 35% !important;
   animation: progress-sweep 1.6s var(--ease-drift, ease-in-out) infinite;

@@ -5,7 +5,7 @@
 // music. Everything here goes through the routes that page uses: the masked
 // settings, PATCH /api/admin/settings, the guided setup's scan of this
 // computer, the narration test, and the sound pack download.
-import { openAiNarrationPatch, savedAiFrom, type AdminPost } from "./ai-setup";
+import { isOpenAi, openAiNarrationPatch, savedAiFrom, type AdminPost } from "./ai-setup";
 import type { HardwareInfo, NarrationChoice, NarrationStatus, SoundLibraryStatus } from "./types";
 
 // The world's admin routes, as each shell calls them; a refusal throws.
@@ -41,9 +41,15 @@ export function narrationStatusFrom(settings: unknown, scan: unknown): Narration
   return {
     provider: (PROVIDERS.has(provider) ? provider : "") as NarrationStatus["provider"],
     kokoroUrl: text(speech.kokoroUrl),
-    keySaved: config?.images?.hasOpenaiApiKey === true || savedAiFrom(settings).keySaved,
+    // OpenAI's voices need OpenAI's key: another provider's key reads nothing.
+    keySaved: config?.images?.hasOpenaiApiKey === true || openAiStoryKey(settings),
     found: text(kokoro?.url),
   };
+}
+
+function openAiStoryKey(settings: unknown): boolean {
+  const saved = savedAiFrom(settings);
+  return saved.keySaved && isOpenAi(saved.baseUrl);
 }
 
 // Which choice is in effect: an unchosen world reads aloud with a Kokoro

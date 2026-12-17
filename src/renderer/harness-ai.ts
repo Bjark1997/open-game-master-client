@@ -84,7 +84,7 @@ function drawPicker(
     "mid",
     backLink("Story AI", back),
     intro(
-      "Use an agent you already have",
+      "Use an agent you already pay for",
       "Claude Code, Codex, opencode, Grok Build or Pi tells the story on its own sign-in. It gets none of its own tools: only the table's rules, turn by turn, the same as the built-in storyteller.",
     ),
     choices,
