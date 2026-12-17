@@ -17,6 +17,10 @@ export function hostRelativePath(url: string, baseURI: string): string | null {
   } catch {
     return null;
   }
+  // A file the page built itself (a PDF, an export) is a blob: address,
+  // whose origin is the page's own; it lives in the page, never on the
+  // host, and sending it there broke every such download on Android.
+  if (target.protocol === "blob:") return null;
   if (target.protocol === "file:") {
     if (base.protocol !== "file:") return null;
   } else if (target.origin !== base.origin || target.origin === "null") {
