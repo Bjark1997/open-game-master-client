@@ -122,7 +122,7 @@ export function coverFileName(hostId: string, url: string): string {
 
 // btoa never emits whitespace, so anything outside the alphabet is a
 // corrupt or hostile payload rather than a formatting quirk.
-const BASE64_SHAPE = /^[A-Za-z0-9+/]*={0,2}$/;
+export const BASE64_SHAPE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 function str(value: unknown, max: number): string {
   return typeof value === "string" ? value.slice(0, max) : "";

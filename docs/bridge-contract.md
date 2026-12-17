@@ -38,6 +38,7 @@ them that way unless the platform gap closes.
 | Capability | Side | Why |
 |---|---|---|
 | `odmShell.shareLink` | Android | The webview has no `navigator.share`. The server marks it optional (`shareLink?` in `shell-host.ts`) and falls back to copy. |
+| `odmShell.shareFile` (`mobile/src/share-file.ts`, `shareFile` in `bridge.ts`, the `share-file` message in `shell-hook.ts`) | Android | The Share dialog's card PNG or sheet PDF with its caption, to the share sheet. Electron has no share sheet, so the desktop leaves it out (`shareFile?` in `shell-host.ts`) and the dialog offers Save, Copy picture and Copy caption. Only a PNG or a PDF within 40 MB is taken; each share is parked in its own folder under the cache's `odm-share/`, and the sweep before the next keeps the last three from the past day. |
 | Download shim and relay (`download-shim*.ts`, `download-relay.ts`, `native-download.ts`) | Android | Electron downloads on its own; the InAppBrowser does not. |
 | Idle world shutdown (`world-idle.ts`) | Android | Saves the phone's battery once the game view closes. |
 | Bridge rate limiters (`throttle.ts`) | Android | The native status call is expensive on the phone. |

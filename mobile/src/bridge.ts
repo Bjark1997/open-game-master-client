@@ -15,6 +15,7 @@ import { BackgroundColor, InAppBrowser, ToolBarType } from "@capgo/inappbrowser"
 import { createWebBluetooth } from "./ble-polyfill-core";
 import { createBleRelay } from "./ble-relay";
 import { createDownloadRelay } from "./download-relay";
+import { createFileSharer } from "./share-file";
 import { bytesToB64, createDownloadShim, DOWNLOAD_URL_MESSAGE, noticeText } from "./download-shim-core";
 import { offerNativeDictation } from "./dictation";
 import { createAndroidHomeFeed, HOME_CACHE_KEY } from "./home-feed";
@@ -452,6 +453,19 @@ const bleRelay = createBleRelay({
 });
 
 // ---------- file exports (download bridge for the game webview) ----------
+// Base64 bytes written under the app cache, parent folders made; the
+// file:// uri back, for the share sheet (the download relay, the Share
+// dialog's file).
+async function writeCacheFile(path: string, data: string): Promise<string> {
+  const written = await Filesystem.writeFile({
+    path,
+    data,
+    directory: Directory.Cache,
+    recursive: true,
+  });
+  return written.uri;
+}
+
 // The game webview has no download handler, so an <a download> click there
 // (character-sheet PDF, workshop bundle, story export) would do nothing. A
 // shim (built to www/download-shim.js) injected next to the BLE polyfill
@@ -462,15 +476,7 @@ const bleRelay = createBleRelay({
 // cache folder is covered by the FileProvider the app manifest already
 // declares (res/xml/file_paths).
 const downloadRelay = createDownloadRelay({
-  async writeCache(path, data) {
-    const written = await Filesystem.writeFile({
-      path,
-      data,
-      directory: Directory.Cache,
-      recursive: true,
-    });
-    return written.uri;
-  },
+  writeCache: writeCacheFile,
   async clearCache(path) {
     await Filesystem.rmdir({ path, directory: Directory.Cache, recursive: true });
   },
@@ -484,6 +490,41 @@ const downloadRelay = createDownloadRelay({
   notify(message) {
     replyToPages({ type: "odm-download-notice", message });
   },
+});
+
+// The Share dialog's file (a share card, a character PDF) and its caption,
+// handed to the system share sheet (share-file.ts). Each share is parked in
+// its own folder under the cache, which the same FileProvider covers; the
+// sweep before each share keeps the last few and nothing older than a day.
+const fileSharer = createFileSharer({
+  async listCache(path) {
+    try {
+      const listed = await Filesystem.readdir({ path, directory: Directory.Cache });
+      return listed.files.map((entry) => entry.name);
+    } catch {
+      return [];
+    }
+  },
+  async removeCache(path) {
+    try {
+      await Filesystem.rmdir({ path, directory: Directory.Cache, recursive: true });
+    } catch {
+      await Filesystem.deleteFile({ path, directory: Directory.Cache });
+    }
+  },
+  writeCache: writeCacheFile,
+  async share({ title, text, uri }) {
+    await Share.share({
+      title: title || undefined,
+      text: text || undefined,
+      files: [uri],
+      dialogTitle: title || "Share",
+    });
+  },
+  notify(message) {
+    replyToPages({ type: "odm-download-notice", message });
+  },
+  now: () => Date.now(),
 });
 
 // ---------- the same bridges for this page's own game screens ----------
@@ -1837,6 +1878,9 @@ const bridge: OdmBridge = {
       return false;
     }
   },
+  // The Share dialog's file and caption, to the same sheet. False when the
+  // player backed out, or when it could not be shared (a toast says why).
+  shareFile: (input) => fileSharer.share(input),
 
   async localStart() {
     try {
@@ -2034,6 +2078,15 @@ async function routeWebviewMessage(event: unknown): Promise<void> {
     await bridge.shareLink?.(link);
     return;
   }
+  const file = shareFileRequestOf(detail);
+  if (file) {
+    // The Share dialog in the game webview (shell-hook.ts): the bytes came
+    // up as base64, the way the download shim sends a page-built file, and
+    // the outcome goes back down under the request's id.
+    const shared = await fileSharer.share(file.input);
+    void InAppBrowser.postMessage({ detail: { type: "odm-share-file", id: file.id, shared } }).catch(() => undefined);
+    return;
+  }
   if (await bleRelay.handleMessage(detail)) return;
   // An address download from the page may only name the host it shows.
   await downloadRelay.handleMessage(detail, { origin: gameWebViewOrigin || "-" });
@@ -2060,6 +2113,14 @@ function shareLinkRequestOf(detail: unknown): { title: string; text: string; url
     text: typeof message.text === "string" ? message.text : "",
     url: message.url,
   };
+}
+
+function shareFileRequestOf(detail: unknown): { id: number; input: unknown } | null {
+  if (!detail || typeof detail !== "object") return null;
+  const message = detail as { odmShell?: unknown; id?: unknown };
+  if (message.odmShell !== "share-file" || typeof message.id !== "number") return null;
+  // share-file.ts checks the rest (type, size, name) before anything is written.
+  return { id: message.id, input: detail };
 }
 
 function shareRequestOf(detail: unknown): { action: string; id?: number } | null {

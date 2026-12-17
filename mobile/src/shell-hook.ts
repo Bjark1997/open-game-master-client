@@ -12,6 +12,11 @@
 //   odmShell.shareLink      the OS share sheet for a link (the webview has
 //       no navigator.share); the invite dialog and the server address card
 //       use it to offer Share next to Copy and the QR code.
+//   odmShell.shareFile      the same sheet for a file the page built (the
+//       Share dialog's card or PDF) and its caption. The bytes go up as
+//       base64, the way the download shim sends a page-built file; the
+//       bridge checks them (share-file.ts) and answers with an
+//       "odm-share-file" message carrying the request's id.
 import { hookedFetch } from "./shell-hook-core";
 
 (() => {
@@ -28,6 +33,7 @@ import { hookedFetch } from "./shell-hook-core";
     platform: "android";
     showServers(): void;
     shareLink(input: { title: string; text: string; url: string }): Promise<boolean>;
+    shareFile(input: { name: string; mime: string; base64: string; text: string; title: string }): Promise<boolean>;
     share: {
       status(): Promise<ShareStatus>;
       start(): Promise<ShareStatus>;
@@ -63,12 +69,19 @@ import { hookedFetch } from "./shell-hook-core";
   };
   const listeners = new Set<(status: ShareStatus) => void>();
   const pending = new Map<number, (status: ShareStatus) => void>();
+  const pendingFiles = new Map<number, (shared: boolean) => void>();
   let nextId = 1;
 
   window.addEventListener("messageFromNative", (event) => {
     const detail = (event as CustomEvent).detail as
-      | { type?: string; id?: number; status?: ShareStatus }
+      | { type?: string; id?: number; status?: ShareStatus; shared?: unknown }
       | undefined;
+    if (detail && detail.type === "odm-share-file" && typeof detail.id === "number") {
+      const resolve = pendingFiles.get(detail.id);
+      pendingFiles.delete(detail.id);
+      resolve?.(detail.shared === true);
+      return;
+    }
     if (!detail || detail.type !== "odm-share-status" || !detail.status) return;
     const status = detail.status;
     if (typeof detail.id === "number") {
@@ -102,6 +115,26 @@ import { hookedFetch } from "./shell-hook-core";
       // The sheet's outcome never comes back; the page only needs to know
       // the request left.
       return Promise.resolve(true);
+    },
+    shareFile(input) {
+      return new Promise((resolve) => {
+        const id = nextId++;
+        pendingFiles.set(id, resolve);
+        post({
+          odmShell: "share-file",
+          id,
+          name: input.name,
+          mime: input.mime,
+          base64: input.base64,
+          text: input.text,
+          title: input.title,
+        });
+        // The sheet stays open while the player picks an app, so the wait
+        // is long; no answer at all means the app side is gone.
+        setTimeout(() => {
+          if (pendingFiles.delete(id)) resolve(false);
+        }, 10 * 60_000);
+      });
     },
     share: {
       status: () => request("status"),

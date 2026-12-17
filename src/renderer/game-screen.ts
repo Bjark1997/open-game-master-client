@@ -62,6 +62,7 @@ interface ShellHostApi {
     subscribe(listener: (status: ShellShareStatus) => void): () => void;
   };
   shareLink?(input: { title: string; text: string; url: string }): Promise<boolean>;
+  shareFile?(input: { name: string; mime: string; base64: string; text: string; title: string }): Promise<boolean>;
   navigation: {
     location(): { pathname: string; search: string };
     push(url: string): void;
@@ -248,6 +249,12 @@ function shellHostApi(hostId: string, origin: string, current: () => GameMount |
   if (window.odm.shareLink) {
     const share = window.odm.shareLink;
     api.shareLink = (input) => share(input);
+  }
+  // The Share dialog's file and caption (Android); without it the dialog
+  // offers Save and Copy.
+  if (window.odm.shareFile) {
+    const shareFile = window.odm.shareFile;
+    api.shareFile = (input) => shareFile(input);
   }
   // Both or neither: a page that finds saveReport also finds the facts.
   const { reportFacts, saveReport } = window.odm;
