@@ -93,7 +93,11 @@ export interface RepairResult {
 // The offline-play setup wizard's AI step. "human" changes nothing on the
 // server; campaigns simply run with a human Game Master.
 export interface AiSetup {
-  choice: "openai" | "human" | "harness";
+  choice: "key" | "human" | "harness";
+  // "key": the provider the key is for (ai-setup.ts KEY_PROVIDERS; OpenAI
+  // when absent), and the address typed for Another provider.
+  provider?: string;
+  baseUrl?: string;
   apiKey: string;
   model: string;
   utilityModel: string;
@@ -107,12 +111,12 @@ export interface AiSetup {
   // model's.
   fast?: boolean;
   utilityFast?: boolean;
-  // The OpenAI door: read the story aloud with OpenAI's voices too, on the
+  // An OpenAI key: read the story aloud with OpenAI's voices too, on the
   // same key (the narration model from the key's own list).
   narrate?: boolean;
 }
 
-// The storyteller models an OpenAI key lists, as the device world's server
+// The storyteller models an API key lists, as the device world's server
 // reads them (its guided setup's listing), with the catalog's pick.
 export type AiModelsResult = Result<{ models: Array<{ id: string; label: string }>; recommended: string }>;
 
@@ -151,6 +155,8 @@ export type HarnessStatusResult =
 // server; keySaved only says one is there.
 export interface SavedAi {
   keySaved: boolean;
+  // The provider address the saved key belongs to.
+  baseUrl?: string;
   model: string;
   utilityModel: string;
   // Set when the device narrates with an agent program.
@@ -680,8 +686,9 @@ export interface OdmBridge {
   // saved (a picture or transcription model the key's list does not settle).
   localConfigureAi(setup: AiSetup): Promise<Result<{ notice?: string }>>;
   localAiSaved(): Promise<SavedAi>;
-  // The storyteller models the key lists ("" for the one already saved).
-  localAiModels(apiKey: string): Promise<AiModelsResult>;
+  // The storyteller models the key lists at its provider's address ("" for
+  // the key already saved there; OpenAI's address when none is given).
+  localAiModels(apiKey: string, baseUrl?: string): Promise<AiModelsResult>;
   // The agent programs the device world's server can start. Desktop only;
   // the phone answers that there is no such thing on a phone.
   localHarnessStatus(refresh?: boolean): Promise<HarnessStatusResult>;

@@ -1,8 +1,8 @@
 import { formatShellText, localizeShellComputed, localizeShellPlaceholder, localizeShellText, shellText } from "./shell-language.js";
 // Story AI for the device world: what it plays with now, then who narrates
-// (no AI, OpenAI by key, an agent program, or a local model on this
-// machine), the guided local install with its progress, the optional image
-// stack, the OpenAI key form, and an agent's offer to paint too.
+// (no AI, an OpenAI-compatible API key, an agent program, or a local model
+// on this machine), the guided local install with its progress, the
+// optional image stack, the API key form, and an agent's offer to paint too.
 import { backLink, formCard, intro, loadingScreen, show } from "./chrome.js";
 import { button, chip, el, icon, shellButton, shellElement, shellInput } from "./dom.js";
 import type { IconName } from "./dom.js";
@@ -12,7 +12,19 @@ import { renderError } from "./servers.js";
 import { isAndroid, state } from "./state.js";
 import { renderHarnessPicker } from "./harness-ai.js";
 import { speedChoice } from "./speed-choice.js";
-import { LOCAL_AI_MINIMUM_GB, REQUIREMENTS_URL, localAiFit, openAiFastModel } from "../shared/ai-setup.js";
+import {
+  KEY_PROVIDERS,
+  LOCAL_AI_MINIMUM_GB,
+  REQUIREMENTS_URL,
+  keyBaseUrl,
+  keyProvider,
+  keySwitch,
+  localAiFit,
+  openAiFastModel,
+  providerForUrl,
+  sameKeyHost,
+  type KeyProviderId,
+} from "../shared/ai-setup.js";
 import { speechSummary } from "../shared/speech.js";
 import { renderMediaSetup } from "./world-media.js";
 import type { AiSetup, HardwareInfo, LocalAiStatus, LocalAiTier, LocalSpeechStatus, SavedAi } from "../shared/types";
@@ -113,14 +125,14 @@ export function renderLocalAi(fromHome = false, aiStatus: LocalAiStatus | null =
   }
   const choices = el("div", "choices");
   choices.append(
-    choice("user", "No AI", "A person runs every table, and the app keeps the sheets, dice and maps.", () =>
+    choice("user", "A person at the table", "No AI. A person runs every table, and the app keeps the sheets, dice and maps.", () =>
       void finishAi({ choice: "human", apiKey: "", model: "", utilityModel: "" }),
     ),
     choice(
       "key",
-      "Your OpenAI API key",
-      "One key tells the story, paints the pictures and can read it aloud, billed to it. No GPU needed.",
-      () => renderOpenAiForm(),
+      "An OpenAI-compatible API key",
+      "Pick your provider (OpenAI, OpenRouter, Groq, DeepSeek and more) and paste its key. No GPU needed; each turn is billed to the key.",
+      () => renderKeyForm(),
     ),
   );
   // Local models need a desktop GPU, and an agent program runs on a
@@ -129,14 +141,14 @@ export function renderLocalAi(fromHome = false, aiStatus: LocalAiStatus | null =
     choices.append(
       choice(
         "wand",
-        "An agent you already have",
+        "An agent you already pay for",
         "Claude Code, Codex, opencode, Grok Build, Pi or the Antigravity CLI tells the story on its own sign-in, with none of its own tools.",
         () => renderHarnessPicker(finishAi, () => renderLocalAi()),
       ),
     );
     const local = choice(
       "cpu",
-      "Local AI on this machine",
+      "A model on this computer",
       "Free and private: a guided install sized to your hardware. Needs at least {min} GB of graphics memory.",
       () => void startLocalAiFlow(),
     );
@@ -351,7 +363,7 @@ function renderLocalAiTiers(hardware: HardwareInfo, tiers: LocalAiTier[]): void 
       "Pick your storyteller",
       tiers.some((tier) => tier.fits)
         ? `${gpu}: ${memory}. Greyed-out choices need more memory.`
-        : `${gpu}: ${memory}. A local storyteller needs at least ${LOCAL_AI_MINIMUM_GB} GB of graphics memory (24 GB of memory on a Mac), so this machine is below it. Your OpenAI key, an agent you already have or a human Game Master runs the table here instead.`,
+        : `${gpu}: ${memory}. A local storyteller needs at least ${LOCAL_AI_MINIMUM_GB} GB of graphics memory (24 GB of memory on a Mac), so this machine is below it. An API key, an agent you already pay for or a person at the table tells the story here instead.`,
     ),
     gpuPicker(hardware),
     choices,
@@ -515,41 +527,131 @@ function renderComfyInstall(): void {
   });
 }
 
-// Set once the player types in the OpenAI form, so a late answer about the
+// Set once the player types in the key form, so a late answer about the
 // saved key never redraws the form out from under them.
-let openAiTouched = false;
+let keyFormTouched = false;
 
-function renderOpenAiForm(saved: SavedAi | null = null): void {
-  state.screenName = "local-ai-openai";
-  openAiTouched = false;
+// A model picked from what the key lists, with the catalog's pick marked, so
+// nobody has to know a model's name. Until the key is checked the picker
+// waits; a key whose list cannot be read gets a name field instead, since it
+// may still serve a model by name. `blank` names the empty choice where one
+// is allowed (the utility model follows the Game Master's).
+function modelPicker(labelText: string, initial: string, blank = "") {
+  const label = shellElement("label", "", labelText);
+  const select = el("select");
+  const typed = el("input");
+  typed.type = "text";
+  typed.autocomplete = "off";
+  typed.spellcheck = false;
+  localizeShellPlaceholder(typed, "The model's name, as your provider gives it");
+  label.append(select, typed);
+  // The pick to keep across a re-list: the saved model, then the player's.
+  let current = initial;
+  const option = (value: string, text: string) => {
+    const entry = el("option", "", text);
+    entry.value = value;
+    return entry;
+  };
+  const waiting = () => {
+    select.hidden = false;
+    typed.hidden = true;
+    select.disabled = true;
+    select.replaceChildren(option("", shellText("Enter the key first")));
+  };
+  const byName = () => {
+    select.hidden = true;
+    typed.hidden = false;
+    typed.value = current;
+  };
+  select.addEventListener("change", () => {
+    current = select.value;
+  });
+  typed.addEventListener("input", () => {
+    current = typed.value.trim();
+  });
+  waiting();
+  return {
+    label,
+    waiting,
+    reset: () => {
+      current = "";
+      waiting();
+    },
+    fill: (models: ReadonlyArray<{ id: string; label: string }>, recommended: string) => {
+      if (!models.length) {
+        byName();
+        return;
+      }
+      select.hidden = false;
+      typed.hidden = true;
+      select.disabled = false;
+      const entries = models.map((model) =>
+        option(model.id, model.id === recommended ? `${model.label}${shellText(" (recommended)")}` : model.label),
+      );
+      // A saved model the list no longer names stays pickable.
+      if (current && !models.some((model) => model.id === current)) entries.push(option(current, current));
+      select.replaceChildren(...(blank ? [option("", shellText(blank))] : []), ...entries);
+      if (!blank && !current) current = recommended || models[0]?.id || "";
+      select.value = current;
+    },
+    typed: byName,
+    value: () => (typed.hidden ? select.value : typed.value.trim()),
+    onChange: (handler: () => void) => {
+      select.addEventListener("change", handler);
+      typed.addEventListener("input", handler);
+    },
+    focus: () => (typed.hidden ? select.focus() : typed.focus()),
+  };
+}
+
+// The API key door: the provider first (OpenAI and the other providers that
+// speak its API, or an address typed for Another provider), then its key and
+// the models that key lists. Pictures, voices and the Fast tier are offered
+// only on OpenAI, the one key that runs them.
+function renderKeyForm(saved: SavedAi | null = null): void {
+  state.screenName = "local-ai-key";
+  keyFormTouched = false;
   if (!saved) {
     // Asked once per visit: a device that already holds a key shows it as
-    // saved and keeps its models, so changing one never means pasting the key
-    // again. The form is usable at once; the answer only fills it in.
+    // saved, at its own provider, and keeps its models, so changing one never
+    // means pasting the key again. The form is usable at once; the answer only
+    // fills it in.
     void window.odm
       .localAiSaved()
       .catch(() => null)
       .then((answer) => {
-        if (answer?.keySaved && state.screenName === "local-ai-openai" && !openAiTouched) {
-          renderOpenAiForm(answer);
+        if (answer?.keySaved && state.screenName === "local-ai-key" && !keyFormTouched) {
+          renderKeyForm(answer);
         }
       });
   }
-  const keySaved = saved?.keySaved === true;
+  const savedProvider: KeyProviderId = saved?.keySaved ? providerForUrl(saved.baseUrl) : "openai";
   const form = el("form");
+
+  const providerLabel = shellElement("label", "", "Provider");
+  const providerField = el("select");
+  for (const entry of KEY_PROVIDERS) {
+    const option = entry.id === "other" ? shellElement("option", "", "Another provider") : el("option", "", entry.label);
+    option.value = entry.id;
+    providerField.append(option);
+  }
+  providerField.value = savedProvider;
+  providerLabel.append(providerField);
+  const [addressLabel, addressField] = shellInput("Provider address", "url", savedProvider === "other" ? saved?.baseUrl ?? "" : "");
+  addressField.placeholder = "https://api.example.com/v1";
+  addressField.autocomplete = "off";
+  addressField.spellcheck = false;
+  const addressHint = shellElement("p", "hint", "Where the provider's OpenAI-compatible API answers, as its documentation gives it.");
+  const getKey = el("a", "key-link");
+  getKey.target = "_blank";
+  getKey.rel = "noopener noreferrer";
+
   const [keyLabel, keyField] = shellInput("API key", "password");
-  localizeShellPlaceholder(keyField, keySaved ? "Saved on this device. Blank keeps it." : "sk-...");
   // No model is named by the app: both fields offer what the key lists, the
   // storyteller's filled with the catalog's pick once the list arrives.
-  const [modelLabel, modelField] = shellInput("Game Master model", "text", saved?.model || "");
-  localizeShellPlaceholder(modelField, "One of the models your key lists");
-  const [utilityLabel, utilityField] = shellInput("Utility model (cheaper, for summaries)", "text", saved?.utilityModel || "");
-  localizeShellPlaceholder(utilityField, "Blank uses the Game Master model");
-  const listed = el("datalist");
-  listed.id = "openai-models";
-  modelField.setAttribute("list", listed.id);
-  utilityField.setAttribute("list", listed.id);
-  const listing = shellElement("p", "hint", keySaved ? "" : "Enter the key to see the models it can use.");
+  const model = modelPicker("Game Master model", saved?.model || "");
+  const utility = modelPicker("Utility model (cheaper, for summaries)", saved?.utilityModel || "", "Same as the Game Master model");
+  const listing = el("p", "hint");
   // Fast for each role on its own: OpenAI's API is asked for it for any
   // named model, at the premium price, so a choice for the storyteller does
   // not spend it on every summary too.
@@ -558,59 +660,6 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
     label: "Fast processing for the utility model (premium price)",
     note: false,
   });
-  const offerFast = () => {
-    speed.offer(openAiFastModel(modelField.value));
-    utilitySpeed.offer(openAiFastModel(utilityField.value || modelField.value));
-  };
-  modelField.addEventListener("input", offerFast);
-  utilityField.addEventListener("input", offerFast);
-  offerFast();
-  // The key's models, as the device's server lists them; a later answer
-  // replaces an earlier one, and a stale one is dropped.
-  let ticket = 0;
-  const listModels = (apiKey: string) => {
-    const mine = (ticket += 1);
-    localizeShellText(listing, "Listing the models your key can use…");
-    void window.odm
-      .localAiModels(apiKey)
-      .catch(() => ({ ok: false as const, error: "Your key's models could not be listed." }))
-      .then((result) => {
-        if (mine !== ticket || state.screenName !== "local-ai-openai") return;
-        if (!result.ok) {
-          localizeShellText(listing, result.error);
-          return;
-        }
-        listed.replaceChildren(
-          ...result.models.map((model) => {
-            const option = el("option");
-            option.value = model.id;
-            if (model.label !== model.id) option.label = model.label;
-            return option;
-          }),
-        );
-        if (!modelField.value.trim() && result.recommended) {
-          modelField.value = result.recommended;
-          offerFast();
-        }
-        localizeShellComputed(listing, () => result.models.length
-          ? formatShellText("Your key lists {count} models that can tell the story. Pick one, or type another it serves.", { count: result.models.length })
-          : shellText("Your key lists no models that can tell the story."));
-      });
-  };
-  keyField.addEventListener("change", () => {
-    const typed = keyField.value.trim();
-    if (typed) listModels(typed);
-  });
-  if (keySaved) listModels("");
-  const error = el("p", "error");
-  const submit = shellButton("primary", "Save and play");
-  submit.type = "submit";
-  submit.classList.add("block");
-  const scope = shellElement(
-    "p",
-    "hint",
-    "One key for this whole device: every campaign here uses it, new or old, for the story and for pictures.",
-  );
   // Reading the story aloud on the same key: suggested, since the key is
   // already here, and billed per passage, so the player ticks it.
   const narrateRow = el("label", "check-row");
@@ -621,28 +670,151 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
   // The cheaper helper model and the paid speed tiers are tuning: closed
   // until wanted, and the defaults work without them.
   const tuning = el("details", "tuning");
-  tuning.append(shellElement("summary", "", "Optional tuning: helper model and speed"), utilityLabel, utilitySpeed.row, speed.row);
-  form.append(keyLabel, modelLabel, listed, listing, narrateRow, tuning, scope, error, submit);
+  const tuningSummary = el("summary");
+  tuning.append(tuningSummary, utility.label, utilitySpeed.row, speed.row);
+  const scope = el("p", "hint");
+
+  const chosen = () => keyProvider(providerField.value);
+  const address = () => keyBaseUrl({ provider: providerField.value, baseUrl: addressField.value });
+  // The saved key stands only at the address it was saved for: another
+  // provider's form asks for its own key.
+  const keptHere = () => saved?.keySaved === true && sameKeyHost(saved.baseUrl, address());
+  const isOpenAiPick = () => chosen().id === "openai";
+  const offerFast = () => {
+    speed.offer(isOpenAiPick() && openAiFastModel(model.value()));
+    utilitySpeed.offer(isOpenAiPick() && openAiFastModel(utility.value() || model.value()));
+  };
+
+  // The key's models, as the device's server lists them; a later answer
+  // replaces an earlier one, and a stale one is dropped.
+  let ticket = 0;
+  const listModels = (apiKey: string) => {
+    const mine = (ticket += 1);
+    const baseUrl = address();
+    if (!baseUrl) {
+      localizeShellText(listing, "Enter the provider's address to see the models its key can use.");
+      return;
+    }
+    localizeShellText(listing, "Listing the models your key can use…");
+    void window.odm
+      .localAiModels(apiKey, baseUrl)
+      .catch(() => ({ ok: false as const, error: "Your key's models could not be listed." }))
+      .then((result) => {
+        if (mine !== ticket || state.screenName !== "local-ai-key") return;
+        if (!result.ok) {
+          // A key that cannot be listed may still serve a model by name.
+          model.typed();
+          utility.typed();
+          localizeShellText(listing, result.error);
+          offerFast();
+          return;
+        }
+        model.fill(result.models, result.recommended);
+        utility.fill(result.models, result.recommended);
+        offerFast();
+        localizeShellComputed(listing, () => result.models.length
+          ? formatShellText("Your key lists {count} models that can tell the story.", { count: result.models.length })
+          : shellText("Your key lists no models that can tell the story."));
+      });
+  };
+
+  // Everything that follows the provider: its address field, its key link
+  // and placeholder, and what only OpenAI's key can do.
+  const showProvider = () => {
+    const provider = chosen();
+    const other = provider.id === "other";
+    addressLabel.hidden = !other;
+    addressHint.hidden = !other;
+    getKey.hidden = !provider.keyUrl;
+    if (provider.keyUrl) {
+      getKey.href = provider.keyUrl;
+      localizeShellComputed(getKey, () => formatShellText("Get a key from {provider}", { provider: provider.label }));
+    }
+    localizeShellPlaceholder(keyField, keptHere() ? "Saved on this device. Blank keeps it." : provider.keyPlaceholder || "Your provider's API key");
+    const openAi = isOpenAiPick();
+    narrateRow.hidden = !openAi;
+    localizeShellText(tuningSummary, openAi ? "Optional tuning: helper model and speed" : "Optional tuning: helper model");
+    localizeShellText(
+      scope,
+      openAi
+        ? "One key for this whole device: every campaign here uses it, new or old, for the story and for pictures."
+        : "One key for this whole device: every campaign here uses it, new or old, for the story. Pictures stay as they are.",
+    );
+    offerFast();
+  };
+
+  const freshList = () => {
+    ticket += 1;
+    model.waiting();
+    utility.waiting();
+    const typed = keyField.value.trim();
+    if (typed) listModels(typed);
+    else if (keptHere()) listModels("");
+    else localizeShellText(listing, "Enter the key to see the models it can use.");
+  };
+  providerField.addEventListener("change", () => {
+    // Another provider's models are not this one's.
+    if (!keptHere()) {
+      model.reset();
+      utility.reset();
+    }
+    showProvider();
+    freshList();
+  });
+  addressField.addEventListener("change", freshList);
+  model.onChange(offerFast);
+  utility.onChange(offerFast);
+  keyField.addEventListener("change", () => {
+    const typed = keyField.value.trim();
+    // A pasted key often says whose it is: under the wrong provider it moves
+    // the pick, and says so.
+    const moved = keySwitch(chosen().id, typed);
+    if (moved) {
+      providerField.value = moved;
+      model.reset();
+      utility.reset();
+      showProvider();
+      localizeShellComputed(listing, () => formatShellText("That looks like a {provider} key, so {provider} is chosen.", { provider: keyProvider(moved).label }));
+    }
+    if (typed) listModels(typed);
+  });
+  showProvider();
+  if (keptHere()) listModels("");
+  else localizeShellText(listing, "Enter the key to see the models it can use.");
+
+  const error = el("p", "error");
+  const submit = shellButton("primary", "Save and play");
+  submit.type = "submit";
+  submit.classList.add("block");
+  form.append(providerLabel, addressLabel, addressHint, keyLabel, getKey, model.label, listing, narrateRow, tuning, scope, error, submit);
   form.addEventListener("input", () => {
-    openAiTouched = true;
+    keyFormTouched = true;
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!modelField.value.trim()) {
+    if (chosen().id === "other" && !addressField.value.trim()) {
+      localizeShellText(error, "Enter your provider's address, as its documentation gives it.");
+      addressField.focus();
+      return;
+    }
+    if (!model.value()) {
       localizeShellText(error, "Choose the Game Master model from the ones your key lists.");
-      modelField.focus();
+      model.focus();
       return;
     }
     submit.disabled = true;
     localizeShellText(error, "");
+    const openAi = isOpenAiPick();
     const setup: AiSetup = {
-      choice: "openai",
+      choice: "key",
+      provider: chosen().id,
+      baseUrl: chosen().id === "other" ? addressField.value.trim() : "",
       apiKey: keyField.value.trim(),
-      model: modelField.value.trim(),
-      utilityModel: utilityField.value.trim(),
-      fast: speed.fast(),
-      utilityFast: utilitySpeed.fast(),
-      narrate: narrateBox.checked,
+      model: model.value(),
+      utilityModel: utility.value(),
+      fast: openAi && speed.fast(),
+      utilityFast: openAi && utilitySpeed.fast(),
+      narrate: openAi && narrateBox.checked,
     };
     void finishAi(setup).catch(() => undefined).then(() => {
       submit.disabled = false;
@@ -652,12 +824,12 @@ function renderOpenAiForm(saved: SavedAi | null = null): void {
     "narrow",
     backLink("Story AI", () => renderLocalAi()),
     intro(
-      "Connect your OpenAI API key",
+      "Connect an OpenAI-compatible API key",
       "The key is stored by your local server and never shared with players.",
     ),
     formCard(form),
   );
-  keyField.focus();
+  providerField.focus();
 }
 
 // Saves the choice, then opens the world, or goes on to `next` (the agent

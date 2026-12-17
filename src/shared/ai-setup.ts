@@ -1,4 +1,6 @@
-// The OpenAI door of Story AI, shared by both shells. The key belongs to the
+// The API key door of Story AI, shared by both shells: a key for OpenAI or
+// any provider that speaks OpenAI's API (OpenRouter, Groq, DeepSeek and the
+// rest, or an address the player types). The key belongs to the
 // device: it is saved once in the device world's admin settings, where every
 // campaign on the device follows it (the server applies that on a device
 // world), so neither shell ever writes a key into a campaign. No model is
@@ -8,6 +10,107 @@ import { formatCopy } from "./format-copy.js";
 import type { AiModelsResult, AiSetup, HardwareInfo, LocalAiTier, SavedAi } from "./types";
 
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
+
+// The providers the key door names, as the server's own setup wizard names
+// them (src/lib/setup/discovery-logic.ts KEY_PROVIDERS there;
+// tests/ai-setup.test.mjs holds the two lists together). Each is reached on
+// the OpenAI-compatible API it publishes, at a fixed address; "other" is any
+// provider not on the list, at an address the player types, and stays last.
+// Only OpenAI's key also paints, reads aloud and runs the Fast tier.
+export type KeyProviderId = "openai" | "openrouter" | "groq" | "deepseek" | "mistral" | "xai" | "together" | "other";
+
+export interface KeyProvider {
+  id: KeyProviderId;
+  label: string;
+  baseUrl: string;
+  keyUrl: string;
+  keyPlaceholder: string;
+  // How this provider's keys begin, where they say whose they are (keySwitch).
+  keyPattern?: RegExp;
+}
+
+const OTHER_PROVIDER: KeyProvider = { id: "other", label: "Another provider", baseUrl: "", keyUrl: "", keyPlaceholder: "" };
+
+export const KEY_PROVIDERS: readonly KeyProvider[] = [
+  { id: "openai", label: "OpenAI", baseUrl: OPENAI_BASE_URL, keyUrl: "https://platform.openai.com/api-keys", keyPlaceholder: "sk-...", keyPattern: /^sk-(?!or-)(proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}/ },
+  { id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", keyPlaceholder: "sk-or-...", keyPattern: /^sk-or-/i },
+  { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys", keyPlaceholder: "gsk_...", keyPattern: /^gsk_[A-Za-z0-9]{16,}/ },
+  { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", keyUrl: "https://platform.deepseek.com/api_keys", keyPlaceholder: "sk-..." },
+  { id: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", keyUrl: "https://console.mistral.ai/api-keys", keyPlaceholder: "" },
+  { id: "xai", label: "xAI", baseUrl: "https://api.x.ai/v1", keyUrl: "https://console.x.ai", keyPlaceholder: "xai-...", keyPattern: /^xai-[A-Za-z0-9]{16,}/ },
+  { id: "together", label: "Together AI", baseUrl: "https://api.together.xyz/v1", keyUrl: "https://api.together.ai/settings/api-keys", keyPlaceholder: "" },
+  OTHER_PROVIDER,
+];
+
+export function keyProvider(id: string): KeyProvider {
+  return KEY_PROVIDERS.find((provider) => provider.id === id) ?? OTHER_PROVIDER;
+}
+
+// An address the way the server stores one (its normalizeBaseUrl): scheme,
+// host, port and a version segment. People paste a bare host, a /v1 base or
+// the whole /chat/completions endpoint, and all three mean the same server.
+export function normalizeBaseUrl(input: string): string {
+  let text = input.trim();
+  if (!text) return "";
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  text = text.replace(/\/+$/, "").replace(/\/chat\/completions$/i, "").replace(/\/models$/i, "").replace(/\/+$/, "");
+  return /\/v\d+$/.test(text) ? text : `${text}/v1`;
+}
+
+function hostnameOf(url: unknown): string {
+  try {
+    return typeof url === "string" && url.trim() ? new URL(normalizeBaseUrl(url)).hostname.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
+// A server on this computer or the home network: the local door's, never a
+// provider's key.
+function isLocalHost(url: unknown): boolean {
+  const host = hostnameOf(url);
+  return (
+    !host ||
+    host === "localhost" ||
+    host === "::1" ||
+    host === "[::1]" ||
+    host.endsWith(".local") ||
+    host.endsWith(".lan") ||
+    host === "host.docker.internal" ||
+    /^(127|10)\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  );
+}
+
+// Which named provider a saved address belongs to: its API host without the
+// "api." in front, so api.openai.com and a regional us.api.openai.com both
+// read as OpenAI and api.openai.com.evil.example does not.
+export function providerForUrl(url: unknown): KeyProviderId {
+  const host = hostnameOf(url);
+  const known = KEY_PROVIDERS.find((provider) => {
+    const domain = hostnameOf(provider.baseUrl).replace(/^api\./, "");
+    return domain && (host === domain || host.endsWith(`.${domain}`));
+  });
+  return known?.id ?? "other";
+}
+
+// A pasted key often says whose it is; the provider it moves the form to, or
+// null to stay. Only a pick whose keys can be told apart is overruled: an
+// "sk-" key under DeepSeek or Another provider is theirs to know.
+export function keySwitch(current: KeyProviderId, key: string): KeyProviderId | null {
+  if (!keyProvider(current).keyPattern) return null;
+  const text = key.trim();
+  const guess = KEY_PROVIDERS.find((provider) => provider.keyPattern?.test(text))?.id ?? null;
+  return guess && guess !== current ? guess : null;
+}
+
+// Whether a saved key may be kept for this address: only for the host it was
+// saved for, so switching provider never sends one provider's key to another.
+export function sameKeyHost(a: unknown, b: unknown): boolean {
+  const first = hostnameOf(a);
+  return Boolean(first) && first === hostnameOf(b);
+}
 
 // The least graphics memory the desktop's local storyteller is offered on: a
 // 16 GB card, or a unified pool whose GPU share reaches it (a 24 GB Mac).
@@ -27,7 +130,7 @@ function tierModel(tier: LocalAiTier): string {
   return tier.detail.split(/:| at /)[0]?.trim() || tier.label;
 }
 
-// What Story AI's "Local AI on this machine" door says once the hardware
+// What Story AI's "A model on this computer" door says once the hardware
 // scan answers, so the guided setup tells a 16 GB card it can run a
 // storyteller (and a smaller machine why it cannot) before anything is
 // opened. The pick is the installer's own recommendation.
@@ -42,7 +145,7 @@ export function localAiFit(hardware: HardwareInfo, tiers: LocalAiTier[], format 
   const memory = hardware.unifiedMemory ? format("{size} GB of unified memory", { size: hardware.ramGb }) : format("{size} GB of graphics memory", { size: hardware.vramGb });
   return {
     tag: "",
-    desc: format("Needs at least {min} GB of graphics memory, and {gpu} has {memory}. Your OpenAI key, an agent or a person tells the story here instead.", { min: LOCAL_AI_MINIMUM_GB, gpu, memory }),
+    desc: format("Needs at least {min} GB of graphics memory, and {gpu} has {memory}. An API key, an agent or a person tells the story here instead.", { min: LOCAL_AI_MINIMUM_GB, gpu, memory }),
   };
 }
 
@@ -67,19 +170,9 @@ export function harnessFastModel(id: string, model: string, models: ReadonlyArra
 export const FAST_COST_NOTE =
   "Fast answers sooner for about twice the price per token (2x to 2.5x of a Codex or Claude plan's usage, paid from usage credits on Claude). It applies to every campaign this setting serves.";
 
-function isOpenAi(baseUrl: unknown): boolean {
-  if (typeof baseUrl !== "string") return false;
-  try {
-    const host = new URL(baseUrl.trim()).hostname.toLowerCase();
-    return host === "openai.com" || host.endsWith(".openai.com");
-  } catch {
-    return false;
-  }
+export function isOpenAi(baseUrl: unknown): boolean {
+  return typeof baseUrl === "string" && Boolean(baseUrl.trim()) && providerForUrl(baseUrl) === "openai";
 }
-
-// What the device already holds, read from the masked admin settings (the
-// key itself never leaves the server, only whether one is set). A key for
-// some other backend does not count: it could not pay for OpenAI.
 
 const AGENT_NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "opencode", grok: "Grok Build", pi: "Pi", antigravity: "Antigravity CLI" };
 
@@ -156,10 +249,15 @@ export function savedAiFrom(body: unknown): SavedAi {
       ...(config.harness.speed === "fast" ? { fast: true } : {}),
     };
   }
-  if (!text || text.provider !== "custom" || !isOpenAi(text.customBaseUrl)) return NO_SAVED_AI;
+  // What the device already holds, read from the masked admin settings (the
+  // key itself never leaves the server, only whether one is set): a key for
+  // a hosted provider. A server on this computer or network is the local
+  // door's, not a key's.
+  if (!text || text.provider !== "custom" || typeof text.customBaseUrl !== "string" || isLocalHost(text.customBaseUrl)) return NO_SAVED_AI;
   if (text.hasCustomApiKey !== true) return NO_SAVED_AI;
   return {
     keySaved: true,
+    baseUrl: text.customBaseUrl,
     model: typeof text.customModel === "string" ? text.customModel : "",
     utilityModel: typeof text.utilityModel === "string" ? text.utilityModel : "",
     ...(text.speed === "fast" ? { fast: true } : {}),
@@ -167,37 +265,50 @@ export function savedAiFrom(body: unknown): SavedAi {
   };
 }
 
-// The admin settings patch for "AI via my OpenAI key". One key covers the
-// storyteller, the utility model, the pictures and dictation. A blank key
-// keeps the one the device already holds (the server reads an omitted key
-// as "keep"), so changing the model never means pasting the key again. The
-// storyteller's model is the player's pick from the key's list; a blank
-// utility model follows it. Fast is asked for each role only where the
-// player chose it: the server sends it for any model on OpenAI's API, at the
-// premium price. The picture and transcription models come from the key's
-// own list once the key is saved (openAiMediaPatch).
-export function openAiPatch(setup: AiSetup, saved: SavedAi): { patch: object } | { error: string } {
+// The admin settings patch for the API key door. The key covers the
+// storyteller and the utility model on the provider's address; an OpenAI key
+// also paints the pictures and takes dictation. A blank key keeps the one the
+// device already holds (the server reads an omitted key as "keep"), but only
+// at the address it was saved for, so changing the model never means pasting
+// the key again and changing provider always does. The storyteller's model is
+// the player's pick from the key's list; a blank utility model follows it.
+// Fast is OpenAI's tier, asked for each role only where the player chose it:
+// the server sends it for any model on OpenAI's API, at the premium price.
+// The picture and transcription models come from the key's own list once the
+// key is saved (openAiMediaPatch).
+// The address a key door answer points at: the named provider's own, or the
+// one typed for Another provider.
+export function keyBaseUrl(setup: Pick<AiSetup, "provider" | "baseUrl">): string {
+  return normalizeBaseUrl(keyProvider(setup.provider ?? "openai").baseUrl || (setup.baseUrl ?? "").slice(0, 500));
+}
+
+export function keyPatch(setup: AiSetup, saved: SavedAi): { patch: object } | { error: string } {
+  const baseUrl = keyBaseUrl(setup);
+  if (!baseUrl || isLocalHost(baseUrl)) return { error: "Enter your provider's address, as its documentation gives it." };
   const apiKey = setup.apiKey.trim().slice(0, 400);
-  if (!apiKey && !saved.keySaved) return { error: "Enter the API key." };
+  const keptKey = saved.keySaved && sameKeyHost(saved.baseUrl, baseUrl);
+  if (!apiKey && !keptKey) return { error: "Enter the API key." };
   const model = setup.model.trim().slice(0, 200);
   if (!model) return { error: "Choose the Game Master model from the ones your key lists." };
   const utilityModel = setup.utilityModel.trim().slice(0, 200) || model;
+  const openAi = isOpenAi(baseUrl);
   const key = <K extends string>(field: K) => (apiKey ? { [field]: apiKey } : {});
   return {
     patch: {
       text: {
         provider: "custom",
-        customBaseUrl: OPENAI_BASE_URL,
+        customBaseUrl: baseUrl,
         customModel: model,
         ...key("customApiKey"),
         utilityProvider: "custom",
-        utilityBaseUrl: OPENAI_BASE_URL,
+        utilityBaseUrl: baseUrl,
         utilityModel,
         ...key("utilityApiKey"),
-        speed: setup.fast === true ? "fast" : "",
-        utilitySpeed: setup.utilityFast === true ? "fast" : "",
+        speed: openAi && setup.fast === true ? "fast" : "",
+        utilitySpeed: openAi && setup.utilityFast === true ? "fast" : "",
       },
-      images: { defaultBackend: "openai", ...key("openaiApiKey") },
+      // Another provider's key cannot paint: the pictures stay as they are.
+      ...(openAi ? { images: { defaultBackend: "openai", ...key("openaiApiKey") } } : {}),
     },
   };
 }
@@ -207,13 +318,13 @@ export function openAiPatch(setup: AiSetup, saved: SavedAi): { patch: object } |
 // throws).
 export type AdminPost = (path: string, body: object) => Promise<unknown>;
 
-// The storyteller models a key lists, read by the device world's server as
-// its guided setup reads them: only models that can narrate, with the
-// catalog's pick as `recommended`. A blank key asks with the saved one, for
-// OpenAI only.
+// The storyteller models a key lists at the provider's address, read by the
+// device world's server as its guided setup reads them: only models that can
+// narrate, with the catalog's pick as `recommended`. A blank key asks with
+// the saved one, which the server lends only to the address it was saved for.
 export const STORY_MODELS_PATH = "/api/admin/setup";
-export function storyModelsRequest(apiKey: string): object {
-  return { action: "models", provider: "openai", apiKey: apiKey.trim().slice(0, 400) };
+export function storyModelsRequest(apiKey: string, baseUrl = OPENAI_BASE_URL): object {
+  return { action: "models", baseUrl: normalizeBaseUrl(baseUrl.slice(0, 500)) || OPENAI_BASE_URL, apiKey: apiKey.trim().slice(0, 400) };
 }
 
 export function storyModelsFrom(body: unknown): AiModelsResult {
@@ -301,14 +412,16 @@ export function mediaNotice(unpicked: ReadonlyArray<keyof MediaModels>): string 
 // The door's whole save, the same in both shells: the key and the
 // storyteller, then the picture and transcription models from the key's own
 // list. `notice` says what is left to pick ("" when nothing is).
-export async function saveOpenAiDoor(
+export async function saveKeyDoor(
   setup: AiSetup,
   world: { settings(): Promise<unknown>; patch(patch: object): Promise<void>; post: AdminPost },
 ): Promise<{ error: string } | { notice: string }> {
   const settings = await world.settings().catch(() => null);
-  const built = openAiPatch(setup, savedAiFrom(settings));
+  const built = keyPatch(setup, savedAiFrom(settings));
   if ("error" in built) return { error: built.error };
   await world.patch(built.patch);
+  // Pictures, dictation and voices run on OpenAI's key alone.
+  if (!isOpenAi(keyBaseUrl(setup))) return { notice: "" };
   const media = await openAiMediaPatch(savedMediaModels(settings), world.post);
   if (media.patch) await world.patch(media.patch);
   let narrationNotice = "";

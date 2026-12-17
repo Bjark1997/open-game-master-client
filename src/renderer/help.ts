@@ -90,7 +90,7 @@ export function renderHelp(): void {
     section(
       "sparkles",
       "Story AI",
-      () => formatShellText("Story AI is what the world on this {part1} plays with: it opens on what is set now (who tells the story, what paints, what reads it aloud), then offers the choices. No AI at all, your own OpenAI API key (which can paint and read aloud too), or{part2} a model on this {part3}.{part4}", { part1: device(), part2: isAndroid ? "" : " " + shellText("an agent you already pay for (Claude Code, Codex, opencode, Grok Build, Pi or the Antigravity CLI; Codex and Grok Build can paint as well, after one test map), or"), part3: device(), part4: localAi() }),
+      () => formatShellText("Story AI is what the world on this {part1} plays with: it opens on what is set now (who tells the story, what paints, what reads it aloud), then offers the choices. No AI at all, an OpenAI-compatible API key from OpenAI, OpenRouter, Groq or another provider (OpenAI's can paint and read aloud too), or{part2} a model on this {part3}.{part4}", { part1: device(), part2: isAndroid ? "" : " " + shellText("an agent you already pay for (Claude Code, Codex, opencode, Grok Build, Pi or the Antigravity CLI; Codex and Grok Build can paint as well, after one test map), or"), part3: device(), part4: localAi() }),
       `Story AI sets up the services. Who runs a particular table (the AI, you, or a friend) is chosen when that campaign is made, and a table can always have a person in the Game Master's seat. To play with an AI Game Master on someone else's server, connect to a server that has AI enabled; its admin sets that up.`,
     ),
     section(

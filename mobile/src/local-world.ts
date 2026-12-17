@@ -16,7 +16,7 @@ import { narrationSample, readNarration, saveNarration, soundLibrary, type World
 import {
   NO_SAVED_AI,
   STORY_MODELS_PATH,
-  saveOpenAiDoor,
+  saveKeyDoor,
   currentAiSummary,
   savedAiFrom,
   storyModelsFrom,
@@ -465,10 +465,10 @@ export function createLocalWorld(deps: LocalWorldDeps) {
         await deps.patchAdminSettings(origin, token, { text: { provider: "none" } });
         return { ok: true };
       }
-      if (setup.choice !== "openai") return { ok: true };
+      if (setup.choice !== "key") return { ok: true };
       // The key and the storyteller, then the picture and transcription
       // models from the key's own list, as the desktop shell saves them.
-      const saved = await saveOpenAiDoor(setup, {
+      const saved = await saveKeyDoor(setup, {
         settings: () => deps.getAdminSettings(origin, token),
         patch: (patch) => deps.patchAdminSettings(origin, token, patch),
         post: (path, body) => deps.postAdmin(origin, token, path, body),
@@ -480,14 +480,15 @@ export function createLocalWorld(deps: LocalWorldDeps) {
     }
   }
 
-  // The storyteller models the OpenAI key lists, for the form's model
-  // fields: the typed key, or the device's saved one when none is typed.
-  async function aiModels(apiKey: string): Promise<AiModelsResult> {
+  // The storyteller models the key lists at its provider's address, for the
+  // form's model fields: the typed key, or the device's saved one when none
+  // is typed.
+  async function aiModels(apiKey: string, baseUrl?: string): Promise<AiModelsResult> {
     try {
       const origin = await start();
       const profile = await liveToken(origin);
       if (!profile) return fail(new Error("Set up your profile first."));
-      return storyModelsFrom(await deps.postAdmin(origin, profile.token, STORY_MODELS_PATH, storyModelsRequest(apiKey)));
+      return storyModelsFrom(await deps.postAdmin(origin, profile.token, STORY_MODELS_PATH, storyModelsRequest(apiKey, baseUrl || undefined)));
     } catch (err) {
       return fail(err);
     }

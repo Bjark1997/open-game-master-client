@@ -52,7 +52,7 @@ test("shell navigation and first-run AI choices use the selected language", () =
   assert.equal(shellText("Story AI", "de"), "Erzähler-KI");
   assert.equal(shellText("Admin panel", "de"), "Admin-Bereich");
   assert.equal(shellText("Settings", "es"), "Ajustes");
-  assert.equal(shellText("No AI", "fr"), "Sans IA");
+  assert.equal(shellText("A person at the table", "fr"), "Une personne à la table");
   assert.equal(shellText("Campaign-specific title", "de"), "Campaign-specific title");
   assert.equal(shellText("constructor", "fr"), "constructor");
   assert.equal(shellText("Settings", "zh"), "设置");
@@ -93,7 +93,7 @@ test("German includes entry and AI setup copy without changing the existing fall
   for (const [english, german] of [
     ["Name your adventurer", "Wie heißt dein Abenteurer?"],
     ["Room code, server address or invite link", "Raumcode, Serveradresse oder Einladungslink"],
-    ["Connect your OpenAI API key", "OpenAI-API-Schlüssel hinterlegen"],
+    ["Connect an OpenAI-compatible API key", "OpenAI-kompatiblen API-Schlüssel hinterlegen"],
     ["Install speech to text", "Spracheingabe installieren"],
   ]) {
     assert.equal(shellText(english, "de"), german);
