@@ -50,7 +50,8 @@ try {
   await page.type("Your name", "Reviewer");
   await page.click("Start playing");
   await page.see(/Story AI for this/i, "the profile and the storyteller step", 120_000, /did not open/i);
-  await page.click("No AI");
+  // The storyteller doors carry the server wizard's names since 0.38.1 (#195).
+  await page.click("A person at the table");
   await page.see(/Voices and music/i, "the sound step");
   await page.click("Continue");
   await page.see(/Every campaign starts with an empty table/i, "the home after setup", 120_000);
