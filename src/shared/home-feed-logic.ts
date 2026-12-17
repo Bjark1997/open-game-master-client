@@ -311,7 +311,7 @@ export interface Classification {
   // does not say (before 0.27.3) is taken to have one.
   offersStory: boolean;
   // Whether it keeps a sanctuary for the creatures your characters gather
-  // (server 0.48): a server that does not say has none.
+  // (server 0.47.1): a server that does not say has none.
   offersSanctuary: boolean;
   error: string;
 }

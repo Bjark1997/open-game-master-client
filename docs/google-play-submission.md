@@ -280,7 +280,7 @@ The honest headline is that the developer runs almost no infrastructure, but
 | Username and salted password hash | app-private SQLite on the phone, or the remote server the user joins | Never leaves that machine. |
 | Campaign text, characters, chat messages, dice history | same | This is the game. |
 | Uploaded and generated images and audio | app-private `files/` | |
-| An OpenAI API key, if the user supplies one | the on-device server's settings table | The user pastes their own key. |
+| An API key for the model provider the user picks (OpenAI, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together AI, or an address they type), if they supply one | the on-device server's settings table | The user pastes their own key. |
 
 **Data that reaches a third party, and when:**
 
@@ -294,8 +294,9 @@ The honest headline is that the developer runs almost no infrastructure, but
 | Google STUN (`stun.l.google.com`) | Voice chat, only when the broker is unreachable or switched off | The device's public address. Fallback path only (`src/lib/voice/mesh.ts`). |
 | Discord (`discord.com`) | Only if the server's operator configured Discord sign-in and the user picks it | The OAuth exchange, and the Discord account's id, name and avatar come back to that server. |
 | Google Drive (`drive.google.com`) | Only when an **admin** browses or installs a world pack from the default registry | The request for the registry index or a pack manifest. The registry is a static file; an operator can repoint it or set it to `off` (`src/lib/worlds/install.ts`). |
-| OpenAI (`api.openai.com`) | Only if the user chooses the OpenAI option and pastes their own key | Prompts and game text, per OpenAI's own policy. |
-| OpenRouter (`openrouter.ai`) or any other base URL | The custom provider option defaults to OpenRouter's API; nothing is sent until an operator saves a key | Prompts and game text, to whoever that endpoint belongs to. |
+| OpenAI (`api.openai.com`) | Only if the user picks OpenAI under "An OpenAI-compatible API key" and pastes their own key | Prompts and game text, per OpenAI's own policy. Pictures, voices and dictation run on an OpenAI key alone. |
+| OpenRouter (`openrouter.ai`), Groq (`api.groq.com`), DeepSeek (`api.deepseek.com`), Mistral (`api.mistral.ai`), xAI (`api.x.ai`) or Together AI (`api.together.xyz`) | Only if the user picks that provider under the same door and pastes their own key; nothing is sent until a key is saved | Prompts and game text, per that provider's own policy. |
+| An address the user types ("Another provider") | Only if the user picks it and pastes a key for it | Prompts and game text, to whoever that endpoint belongs to. |
 | Whatever server the user joins | User joins a friend's game | Everything they type in that game, and push-to-talk clips: the recording is posted to that server, which transcribes it with a speech service on its own machine unless its operator pointed `STT_URL` elsewhere. |
 | A model provider the server operator configured | Set by the operator, not by the app | Prompts and game content. |
 

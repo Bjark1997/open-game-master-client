@@ -320,13 +320,13 @@ test("the first OpenAI key is saved for the whole device, text and pictures", as
   });
   const world = createLocalWorld(h.deps);
   assert.deepEqual(await world.aiSaved(), { keySaved: false, model: "", utilityModel: "" });
-  const blank = await world.configureAi({ choice: "openai", apiKey: " ", model: "my-storyteller", utilityModel: "" });
+  const blank = await world.configureAi({ choice: "key", apiKey: " ", model: "my-storyteller", utilityModel: "" });
   assert.equal(blank.ok, false, "no key saved yet, so a blank one is refused");
   // No model is invented for the player (the server names none either).
-  const unpicked = await world.configureAi({ choice: "openai", apiKey: "sk-1", model: "", utilityModel: "" });
+  const unpicked = await world.configureAi({ choice: "key", apiKey: "sk-1", model: "", utilityModel: "" });
   assert.equal(unpicked.ok, false);
   assert.equal(h.patches.length, 0);
-  const saved = await world.configureAi({ choice: "openai", apiKey: "sk-1", model: "my-storyteller", utilityModel: "" });
+  const saved = await world.configureAi({ choice: "key", apiKey: "sk-1", model: "my-storyteller", utilityModel: "" });
   assert.deepEqual(saved, { ok: true });
   const patch = h.patches[0] as { text: Record<string, string>; images: Record<string, string> };
   assert.equal(patch.text.customApiKey, "sk-1");
@@ -342,7 +342,7 @@ test("the first OpenAI key is saved for the whole device, text and pictures", as
 
 test("a key whose list settles no picture model is saved, and the player is told where to pick one", async () => {
   const h = harness({ ...SIGNED_IN, listings: () => ({ models: [], recommended: "" }) });
-  const result = await createLocalWorld(h.deps).configureAi({ choice: "openai", apiKey: "sk-1", model: "my-storyteller", utilityModel: "" });
+  const result = await createLocalWorld(h.deps).configureAi({ choice: "key", apiKey: "sk-1", model: "my-storyteller", utilityModel: "" });
   assert.equal(result.ok, true);
   assert.match(result.ok ? result.notice ?? "" : "", /Admin > Image generation/);
   assert.equal(h.patches.length, 1, "only the key and the storyteller were saved");
@@ -390,7 +390,7 @@ test("the form lists the storyteller models the key offers", async () => {
   });
   const listed = await createLocalWorld(h.deps).aiModels(" sk-typed ");
   assert.deepEqual(listed, { ok: true, models: [{ id: "model-a", label: "Model A" }], recommended: "model-a" });
-  assert.deepEqual(h.posted.at(-1), { path: "/api/admin/setup", body: { action: "models", provider: "openai", apiKey: "sk-typed" } });
+  assert.deepEqual(h.posted.at(-1), { path: "/api/admin/setup", body: { action: "models", apiKey: "sk-typed", baseUrl: "https://api.openai.com/v1" } });
 });
 
 test("changing the model keeps the key the device already holds", async () => {
@@ -410,6 +410,7 @@ test("changing the model keeps the key the device already holds", async () => {
   });
   const world = createLocalWorld(h.deps);
   assert.deepEqual(await world.aiSaved(), {
+    baseUrl: "https://api.openai.com/v1",
     keySaved: true,
     model: "gpt-5.1",
     utilityModel: "gpt-5-mini",
@@ -420,7 +421,7 @@ test("changing the model keeps the key the device already holds", async () => {
       narration: "Read aloud when a speech engine is found here.",
     },
   });
-  const result = await world.configureAi({ choice: "openai", apiKey: "", model: "gpt-5.4-mini", utilityModel: "" });
+  const result = await world.configureAi({ choice: "key", apiKey: "", model: "gpt-5.4-mini", utilityModel: "" });
   assert.equal(result.ok, true);
   const patch = h.patches[0] as { text: Record<string, string>; images: Record<string, string> };
   assert.equal(patch.text.customModel, "gpt-5.4-mini");

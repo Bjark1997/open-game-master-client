@@ -43,7 +43,10 @@ function sameOrigin(url: string, origin: string): boolean {
 }
 
 function openExternally(url: string): void {
-  if (url.startsWith("https:") || url.startsWith("http:")) void shell.openExternal(url);
+  // A mail link too: the share dialog's Email tile opens the mail app with
+  // the caption written in, and Electron launches no protocol handler on
+  // its own (the window below denies the navigation either way).
+  if (url.startsWith("https:") || url.startsWith("http:") || url.startsWith("mailto:")) void shell.openExternal(url);
 }
 
 // Server pages get microphone (voice chat), notifications (session
