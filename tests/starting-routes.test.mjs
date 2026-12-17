@@ -39,6 +39,7 @@ const host = (overrides = {}) => ({
   campaigns: [],
   canCreate: true,
   offersStory: true,
+  offersSanctuary: true,
   ...overrides,
 });
 const feed = (hosts) => ({ hosts, refreshedAt: "" });

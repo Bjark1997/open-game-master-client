@@ -504,6 +504,9 @@ export interface HomeHost {
   // adventure, offered only where one can run it (older servers do not
   // say, and are taken to have one).
   offersStory: boolean;
+  // Whether it keeps a sanctuary for the creatures your characters gather
+  // (older servers do not, and say nothing).
+  offersSanctuary: boolean;
 }
 
 // refreshedAt is "" for a feed served from the cache before any refresh.
