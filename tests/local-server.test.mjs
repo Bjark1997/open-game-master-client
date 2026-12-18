@@ -90,6 +90,49 @@ test("a start unpacks the payload and the world answers; stopped, it is asleep",
   }
 });
 
+// The key is the only way into the world file. A data folder that holds a
+// world and no key (a restore that copied odm.sqlite but missed db-key, a
+// key file a crash left empty) must not be given a new key: the server
+// cannot read the world with it, and the new file next to the world reads
+// as if it were the one that belongs there.
+test("a world whose key is missing or empty is not given a new key", async () => {
+  for (const keyText of [null, "", "\n"]) {
+    const w = await world();
+    const data = path.join(w.userData, "data");
+    fs.mkdirSync(data, { recursive: true });
+    fs.writeFileSync(path.join(data, "odm.sqlite"), "an encrypted world");
+    if (keyText !== null) fs.writeFileSync(path.join(data, "db-key"), keyText);
+    try {
+      await assert.rejects(w.local.start(), /db-key/);
+      const after = fs.existsSync(path.join(data, "db-key")) ? read(path.join(data, "db-key")) : null;
+      assert.equal(after, keyText, "the key file is left as it was");
+      assert.equal(read(path.join(data, "odm.sqlite")), "an encrypted world");
+      assert.match(w.local.status(false).error, /db-key/);
+    } finally {
+      await w.cleanup();
+    }
+  }
+});
+
+test("a first start mints a key that is whole on disk before the world starts", async () => {
+  const w = await world();
+  try {
+    await w.local.start();
+    const key = read(path.join(w.userData, "data", "db-key"));
+    assert.match(key, /^[0-9a-f]{64}$/);
+    assert.deepEqual(
+      fs.readdirSync(path.join(w.userData, "data")).filter((name) => name.startsWith("db-key")),
+      ["db-key"],
+      "no temporary file is left beside it",
+    );
+    await w.local.stop();
+    await w.local.start();
+    assert.equal(read(path.join(w.userData, "data", "db-key")), key, "a later start keeps the same key");
+  } finally {
+    await w.cleanup();
+  }
+});
+
 // One of the project's releases hands its world the key it signs tunnel
 // broker requests with, so the world's own calls (voice relay servers,
 // assistant links) are told apart from a renamed copy's; a build from a

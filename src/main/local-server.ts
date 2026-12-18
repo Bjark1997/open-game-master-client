@@ -274,16 +274,50 @@ export class LocalServer {
   // The server encrypts its SQLite database and refuses to run without a
   // key. One is minted per install and kept next to the data it protects;
   // it guards the world file at rest, not against this OS user.
+  //
+  // A new key is minted only for a folder with no world in it. A world with
+  // no readable key (a restore that copied odm.sqlite and missed db-key, a
+  // key file a crash left empty) stops the start instead: the server cannot
+  // read that world with a new key, and a new key file beside it would be
+  // taken for the one that belongs there. The new key is written whole and
+  // synced before the world starts, so a power cut after the first start
+  // cannot leave the world with an empty key file.
   private dbEncryptionKey(): string {
     const keyFile = path.join(this.dataDir, "db-key");
+    let existing = "";
     try {
-      const existing = fs.readFileSync(keyFile, "utf8").trim();
-      if (existing) return existing;
-    } catch {
-      // First run.
+      existing = fs.readFileSync(keyFile, "utf8").trim();
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (existing) return existing;
+    if (fs.existsSync(this.dbPath)) {
+      throw new Error(
+        `The world file ${this.dbPath} is here, but its key file (${keyFile}) is missing or empty. ` +
+          "Put back the db-key that belongs to this world (from the backup it came from); without it the world cannot be read. " +
+          "Nothing was changed.",
+      );
     }
     const key = randomBytes(32).toString("hex");
-    fs.writeFileSync(keyFile, key, { mode: 0o600 });
+    const temp = `${keyFile}.${process.pid}.tmp`;
+    const handle = fs.openSync(temp, "w", 0o600);
+    try {
+      fs.writeSync(handle, key);
+      fs.fsyncSync(handle);
+    } finally {
+      fs.closeSync(handle);
+    }
+    fs.renameSync(temp, keyFile);
+    try {
+      const dir = fs.openSync(this.dataDir, "r");
+      try {
+        fs.fsyncSync(dir);
+      } finally {
+        fs.closeSync(dir);
+      }
+    } catch {
+      // A folder cannot be synced on Windows; the rename is already on disk there.
+    }
     return key;
   }
 
@@ -348,6 +382,8 @@ export class LocalServer {
 
   // Starts the server from the run tree and waits until it answers.
   private async launch(): Promise<void> {
+    // Before the log is opened: a world with no key stops the start here.
+    const dbKey = this.dbEncryptionKey();
     this.port = await this.pickPort();
     const log = openLog(this.logFile);
     const child = spawn(process.execPath, [path.join(this.runDir, "server.js")], {
@@ -359,7 +395,7 @@ export class LocalServer {
         PORT: String(this.port),
         HOSTNAME: this.bindHost,
         SQLITE_DB_PATH: this.dbPath,
-        DB_ENCRYPTION_KEY: this.dbEncryptionKey(),
+        DB_ENCRYPTION_KEY: dbKey,
         // The spells, items, monsters and feats catalogue, staged by
         // bundle-server.mjs beside the server the way the Docker image
         // lays it out. Without it every picker in the character builder
