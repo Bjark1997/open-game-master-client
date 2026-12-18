@@ -423,6 +423,23 @@ test("narration on the key is asked for only when ticked", async () => {
   assert.ok(!unpicked.patches.some((patch) => patch.speech?.ttsProvider), "nothing is switched on without a model");
 });
 
+test("the picture offer says when the storyteller and the pictures share one dedicated card", async () => {
+  // Server issue 1403: both models on one card are moved in and out of its
+  // memory for each other, and the player is told before the download.
+  const { sharedCardNote } = await import("../dist/shared/ai-setup.js");
+  const card = sharedCardNote({ gpuName: "NVIDIA GeForce RTX 3070 Ti", vramGb: 8, unifiedMemory: false });
+  assert.match(card, /^The storyteller and the pictures share one graphics card here \(NVIDIA GeForce RTX 3070 Ti, 8 GB\)\./);
+  assert.match(card, /turns and pictures are slower\./);
+  assert.match(sharedCardNote({ gpuName: "", vramGb: 12, unifiedMemory: false }), /one graphics card here \(12 GB\)\./);
+  assert.equal(sharedCardNote({ gpuName: "Apple Silicon", vramGb: 64, unifiedMemory: true }), "", "one pool of memory holds both");
+  assert.equal(sharedCardNote({ gpuName: "", vramGb: 0, unifiedMemory: false }), "", "no graphics card found");
+  // The shell's translator is handed the whole sentence and its fields.
+  const seen = [];
+  sharedCardNote({ gpuName: "RTX 4080", vramGb: 16, unifiedMemory: false }, (key, values) => (seen.push([key, values]), key));
+  assert.deepEqual(seen[0][1], { gpu: "RTX 4080", size: 16 });
+  assert.ok(seen[0][0].includes("{gpu}") && seen[0][0].includes("{size}"));
+});
+
 test("the local door says what this computer runs: the installer's pick, an install, or why not", async () => {
   const { localAiFit } = await import("../dist/shared/ai-setup.js");
   const tier = (over) => ({ id: "t", label: "Story model", detail: "Qwen3.6-35B-A3B at Q4: the sweet spot.", sizeGb: 22.2, needsGb: 28, fits: false, recommended: false, installed: false, ...over });
