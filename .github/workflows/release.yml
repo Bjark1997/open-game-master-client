@@ -176,7 +176,13 @@ jobs:
           - os: windows-latest
             args: --win
             rebuild: true
-          - os: macos-latest
+          # macos-latest is the newest arm64 image (macos-26 in December
+          # 2026), whose pool is the one GitHub's capacity notices name:
+          # three release runs in one night had this leg cancelled after 15
+          # minutes as "not acquired by a runner". macos-15 is arm64 too, on
+          # the older and wider pool; release-retry.yml reruns a leg that
+          # still gets no runner.
+          - os: macos-15
             args: --mac --arm64
             rebuild: true
           - os: macos-15-intel
@@ -372,6 +378,10 @@ jobs:
     # Best effort, as the flatpak: a store or LXD hiccup should not block
     # the release of everything else.
     continue-on-error: true
+    # The whole job takes 10 to 15 minutes, 40 on a slow night; a snapcraft
+    # or LXD hang held a run open for an hour, which also kept the run's
+    # other failed jobs from being rerun.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

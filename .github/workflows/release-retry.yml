@@ -1,0 +1,38 @@
+# Reruns a release run whose job never got a runner. GitHub cancels a job
+# it could not place after about 15 minutes ("The job was not acquired by
+# Runner of type hosted even after multiple attempts", seen three times in
+# one night on macOS arm64), and with it every job that needed it is
+# skipped, so the release sits unpublished until someone presses Re-run
+# failed jobs. This presses it, up to two more times, only when a job ended
+# before its first step ran: a job that failed while building is left for a
+# person to read.
+name: release-retry
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun the failed jobs when one never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          unplaced=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq '[.jobs[] | select((.conclusion == "cancelled" or .conclusion == "failure") and (.steps | map(select(.status == "completed" and .conclusion != "skipped")) | length) == 0) | .name] | join(", ")')
+          if [ -z "$unplaced" ]; then
+            echo "Every failed job ran its steps; nothing here to retry."
+            exit 0
+          fi
+          echo "No runner ran these jobs: $unplaced. Rerunning the failed jobs (attempt $((ATTEMPT + 1)))."
+          gh run rerun "$RUN_ID" --failed
