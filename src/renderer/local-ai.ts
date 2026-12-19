@@ -23,6 +23,7 @@ import {
   openAiFastModel,
   providerForUrl,
   sameKeyHost,
+  sharedCardNote,
   type KeyProviderId,
 } from "../shared/ai-setup.js";
 import { speechSummary } from "../shared/speech.js";
@@ -487,6 +488,22 @@ function renderComfyOffer(warning: string): void {
       void enterLocalWorld(),
     ),
   );
+  // This screen follows the storyteller's install, so the pictures would
+  // run on the card it was just sized to fill: said before the download,
+  // from a scan of the card the player picked for it.
+  const shared = el("p", "hint");
+  shared.setAttribute("role", "note");
+  // Room before the two choices, which a hint above a form does not need.
+  shared.style.marginBottom = "0.75rem";
+  shared.hidden = true;
+  void window.odm
+    .localAiScan()
+    .then((result) => {
+      if (!result.ok || !shared.isConnected || !sharedCardNote(result.hardware)) return;
+      localizeShellComputed(shared, () => sharedCardNote(result.hardware, formatShellText));
+      shared.hidden = false;
+    })
+    .catch(() => {});
   show(
     "mid",
     intro(
@@ -494,6 +511,7 @@ function renderComfyOffer(warning: string): void {
       "ComfyUI with the Stable Diffusion XL model paints scene art on your GPU, free and private. About 15 GB all told (Python packages included); needs Python 3.10 to 3.14 and Git installed. You can remove it later from the Story AI screen.",
     ),
     warning ? el("p", "error", warning) : null,
+    shared,
     choices,
   );
 }

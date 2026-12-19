@@ -149,6 +149,22 @@ export function localAiFit(hardware: HardwareInfo, tiers: LocalAiTier[], format 
   };
 }
 
+// Said where the app offers to paint on the graphics card its storyteller
+// already runs on (server issue 1403). A storyteller is sized to fill its
+// card, so the picture model does not fit beside it and each is moved out of
+// the card's memory for the other: the player is told turns and pictures are
+// slower for it before the download, and what the server does about it (its
+// src/lib/comfy-beside-storyteller.ts). A machine with one pool of memory
+// for both holds them together, and is told nothing.
+export function sharedCardNote(hardware: Pick<HardwareInfo, "gpuName" | "vramGb" | "unifiedMemory">, format = formatCopy): string {
+  if (hardware.unifiedMemory || hardware.vramGb <= 0) return "";
+  const rest =
+    "If its memory cannot hold both models at once, each is moved out to make room for the other, and turns and pictures are slower. A picture waits for the storyteller, and a turn that starts while one is being painted stops it; it is painted again after the turn.";
+  return hardware.gpuName
+    ? format(`The storyteller and the pictures share one graphics card here ({gpu}, {size} GB). ${rest}`, { gpu: hardware.gpuName, size: hardware.vramGb })
+    : format(`The storyteller and the pictures share one graphics card here ({size} GB). ${rest}`, { size: hardware.vramGb });
+}
+
 // Processing speed (server issue 255): Fast is offered for any model named
 // on OpenAI's API, as the server's src/lib/speed-tier.ts offers it. Which
 // models have the tier is not read from the name; OpenAI's reply says what
