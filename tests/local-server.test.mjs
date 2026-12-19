@@ -114,6 +114,19 @@ test("a world whose key is missing or empty is not given a new key", async () =>
   }
 });
 
+test("an empty world file left by a first start that stopped early is given a key", async () => {
+  const w = await world();
+  try {
+    const data = path.join(w.userData, "data");
+    fs.mkdirSync(data, { recursive: true });
+    fs.writeFileSync(path.join(data, "odm.sqlite"), "");
+    await w.local.start();
+    assert.match(read(path.join(data, "db-key")), /^[0-9a-f]{64}$/);
+  } finally {
+    await w.cleanup();
+  }
+});
+
 test("a first start mints a key that is whole on disk before the world starts", async () => {
   const w = await world();
   try {

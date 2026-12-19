@@ -291,7 +291,10 @@ export class LocalServer {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     }
     if (existing) return existing;
-    if (fs.existsSync(this.dbPath)) {
+    // An empty file holds no world: a first start stopped between the file's
+    // creation and its first write leaves one, and refusing it would block
+    // every start of a folder that never held anything to lose.
+    if (fs.existsSync(this.dbPath) && fs.statSync(this.dbPath).size > 0) {
       throw new Error(
         `The world file ${this.dbPath} is here, but its key file (${keyFile}) is missing or empty. ` +
           "Put back the db-key that belongs to this world (from the backup it came from); without it the world cannot be read. " +
