@@ -2,7 +2,8 @@
 // TopoBackground: faint gold contour lines traced from a 3D value-noise
 // field whose time axis creeps forward, so the terrain slowly breathes
 // behind the shell exactly as it does behind the site. Self-contained,
-// throttled to ~20fps, paused while hidden, static under reduced motion.
+// redrawn ten times a second, paused while hidden, static under reduced
+// motion and under Lighter motion.
 // Wrapped in an IIFE because it shares the page's global scope with app.js.
 (() => {
   const canvas = document.getElementById("topo") as HTMLCanvasElement | null;
@@ -15,7 +16,10 @@
   const SPEED = 0.05;
   const DRIFT_X = 1.4;
   const DRIFT_Y = 0.5;
-  const FRAME_MS = 50;
+  // The field crawls 1.4 css px a second and is drawn soft at three quarters
+  // size, so a redraw moves a line a seventh of a pixel: ten a second reads
+  // exactly as twenty did, for half the drawing.
+  const FRAME_MS = 100;
   const RENDER_SCALE = 0.75;
 
   // The lines take the visual theme's night accent (--theme-night-amber-500,
@@ -44,7 +48,7 @@
     reducedMotion = now;
     sync();
     if (now) draw(started);
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduced-motion"] });
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduced-motion", "data-effects"] });
 
   function hash3(x: number, y: number, z: number): number {
     let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0;
@@ -90,8 +94,12 @@
   // Still while the device asks for less motion or the reader picked Still
   // (Settings > Appearance > Motion: app.ts and the game screens mark it on
   // <html>), and live: picking Still stops the drift without a restart.
+  // Still, the device's reduced motion, or Lighter motion (the decorative
+  // half off): the contours stand as drawn, as the dust under them does.
   const stillNow = (): boolean =>
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reducedMotion === "reduce";
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    document.documentElement.dataset.reducedMotion === "reduce" ||
+    document.documentElement.dataset.effects === "low";
   let reducedMotion = stillNow();
   let raf = 0;
   let lastDraw = 0;
@@ -107,11 +115,6 @@
     cols = Math.ceil(window.innerWidth / CELL) + 2;
     rows = Math.ceil(window.innerHeight / CELL) + 2;
     field = new Float32Array(cols * rows);
-  }
-
-  interface Point {
-    x: number;
-    y: number;
   }
 
   function draw(nowMs: number): void {
@@ -150,47 +153,59 @@
 
           const x = col * CELL;
           const y = row * CELL;
-          const top: Point = { x: x + (CELL * (iso - tl)) / (tr - tl), y };
-          const bottom: Point = { x: x + (CELL * (iso - bl)) / (br - bl), y: y + CELL };
-          const left: Point = { x, y: y + (CELL * (iso - tl)) / (bl - tl) };
-          const right: Point = { x: x + CELL, y: y + (CELL * (iso - tr)) / (br - tr) };
+          // The crossings as plain numbers: a point object and a segment
+          // list for each of a few thousand cells, on every redraw, kept the
+          // collector busy for as long as the shell was open.
+          const topX = x + (CELL * (iso - tl)) / (tr - tl);
+          const bottomX = x + (CELL * (iso - bl)) / (br - bl);
+          const bottomY = y + CELL;
+          const leftY = y + (CELL * (iso - tl)) / (bl - tl);
+          const rightX = x + CELL;
+          const rightY = y + (CELL * (iso - tr)) / (br - tr);
 
-          const segments: Array<[Point, Point]> = [];
           switch (caseIndex) {
             case 1:
             case 14:
-              segments.push([left, bottom]);
+              ctx.moveTo(x, leftY);
+              ctx.lineTo(bottomX, bottomY);
               break;
             case 2:
             case 13:
-              segments.push([bottom, right]);
+              ctx.moveTo(bottomX, bottomY);
+              ctx.lineTo(rightX, rightY);
               break;
             case 3:
             case 12:
-              segments.push([left, right]);
+              ctx.moveTo(x, leftY);
+              ctx.lineTo(rightX, rightY);
               break;
             case 4:
             case 11:
-              segments.push([top, right]);
+              ctx.moveTo(topX, y);
+              ctx.lineTo(rightX, rightY);
               break;
             case 5:
-              segments.push([left, top], [bottom, right]);
+              ctx.moveTo(x, leftY);
+              ctx.lineTo(topX, y);
+              ctx.moveTo(bottomX, bottomY);
+              ctx.lineTo(rightX, rightY);
               break;
             case 6:
             case 9:
-              segments.push([top, bottom]);
+              ctx.moveTo(topX, y);
+              ctx.lineTo(bottomX, bottomY);
               break;
             case 7:
             case 8:
-              segments.push([left, top]);
+              ctx.moveTo(x, leftY);
+              ctx.lineTo(topX, y);
               break;
             case 10:
-              segments.push([top, right], [left, bottom]);
+              ctx.moveTo(topX, y);
+              ctx.lineTo(rightX, rightY);
+              ctx.moveTo(x, leftY);
+              ctx.lineTo(bottomX, bottomY);
               break;
-          }
-          for (const [a, b] of segments) {
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
           }
         }
       }
