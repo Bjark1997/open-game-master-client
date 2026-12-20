@@ -268,14 +268,16 @@ body::before {
    sits UNDER the stars and the topographic lines so it is texture beneath
    them and never a haze over them. One layer for the whole app, the shell's
    screens and the host's pages alike. The painting ships with the game
-   sheet's furniture (scripts/build-renderer.mjs copies public/assets/ui). */
+   sheet's furniture (scripts/build-renderer.mjs copies public/assets/ui),
+   already crushed to its bright cores on transparency: no filter and no
+   blend mode on this layer, which is what made every frame of its drift a
+   composite of the whole window (the server's furniture.css says why). */
 .ambient-dust {
   position: fixed;
   inset: 0;
   z-index: -2;
   overflow: hidden;
   pointer-events: none;
-  mix-blend-mode: screen;
   opacity: 0.16;
 }
 .ambient-dust::before {
@@ -283,11 +285,16 @@ body::before {
   position: absolute;
   inset: 0 -360px -720px 0;
   background: url("./game/ui-art/dust-motes.webp") 0 0 / 360px;
-  filter: contrast(9) brightness(0.42) grayscale(1) sepia(1) saturate(2.2);
   animation: dust-drift 90s linear infinite;
   will-change: transform;
 }
 html[data-theme="light"] .ambient-dust { display: none; }
+/* Noir's dust is grey (the server's themes/noir.css says so for its own
+   layer, which the apps do not draw: this one is the apps'). */
+html[data-appearance="noir"] .ambient-dust::before { background-image: url("./game/ui-art/dust-motes-grey.webp"); }
+/* A table, a lobby or the table view covers the window and says so on <html>
+   (the server's src/lib/backdrop-cover.ts): the dust rests behind it. */
+html[data-backdrop="covered"] .ambient-dust { display: none; }
 [data-effects="low"] .ambient-dust { opacity: 0.1; }
 [data-effects="low"] .ambient-dust::before { animation: none; }
 @keyframes dust-drift {
