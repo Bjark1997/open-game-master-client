@@ -9,8 +9,10 @@ const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const serverDir = findServerDir(repo);
 
 // The server pages the apps open the old way, on purpose: the legal pages,
-// which read the same anywhere.
-const OPENED_THE_OLD_WAY = new Set(["/licenses", "/privacy", "/terms"]);
+// which read the same anywhere, and the OAuth "Connect an app" page, which
+// an outside app (a Claude custom connector) opens in the player's browser
+// at the server's public address, never inside the apps.
+const OPENED_THE_OLD_WAY = new Set(["/licenses", "/privacy", "/terms", "/connect-agent/:requestId"]);
 
 // Every page of the server a player reaches has a native screen. A page
 // added on the server with no route here is handed to the shell's fallback
