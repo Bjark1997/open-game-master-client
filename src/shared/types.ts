@@ -723,6 +723,14 @@ export interface OdmBridge {
   // settings to it failed and needs a hand.
   localAiInstall(tierId: string): Promise<Result<{ status: LocalAiStatus; warning: string }>>;
   localAiInstallComfy(): Promise<Result<{ status: LocalAiStatus; warning: string }>>;
+  // A ComfyUI the player runs themselves (8188, or ComfyUI Desktop's 8000),
+  // offered in place of the app's install. Desktop only.
+  localAiOutsideComfy?(): Promise<{ origin: string | null }>;
+  // note is the next step (pick one of its models); warning, when the
+  // world's settings could not be changed, how to wire it by hand.
+  localAiUseOutsideComfy?(): Promise<Result<{ origin: string; note: string; warning: string }>>;
+  // Reveals comfy.log, which the image install's errors name.
+  showComfyLog?(): Promise<void>;
   localAiUninstall(component: "text" | "images"): Promise<Result<{ status: LocalAiStatus; warning?: string }>>;
   localAiStatus(): Promise<LocalAiStatus>;
   // Starts the installed story AI again after it stopped or gave up.

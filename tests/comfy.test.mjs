@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
+  ComfyManager,
+  OUTSIDE_ORIGINS,
   installCommands,
+  looksLikeComfy,
   parsePythonVersion,
   pythonCandidates,
   pythonSupported,
@@ -116,4 +122,73 @@ test("the curated checkpoint is a pinned ungated SDXL file", () => {
   assert.ok(CHECKPOINT.file.endsWith(".safetensors"));
   assert.match(CHECKPOINT.sha256, /^[0-9a-f]{64}$/);
   assert.ok(CHECKPOINT.sizeGb > 6 && CHECKPOINT.sizeGb < 8);
+});
+
+// A ComfyUI the player runs themselves: the portable build or a hand install
+// on 8188, the ComfyUI Desktop app on 8000. One player with their own was
+// sent through the app's 15 GB install, which failed installing torch.
+const comfyStats = { system: { os: "nt", comfyui_version: "0.3.60" }, devices: [{ name: "cuda:0 NVIDIA GeForce RTX 4070" }] };
+
+function answering(byOrigin) {
+  return async (url) => {
+    const origin = new URL(String(url)).origin;
+    if (!(origin in byOrigin)) throw new Error("connect ECONNREFUSED");
+    return { ok: true, status: 200, json: async () => byOrigin[origin] };
+  };
+}
+
+async function withFetch(impl, run) {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = impl;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+}
+
+const freshRoot = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "odm-comfy-")), "comfy");
+
+test("a ComfyUI is told from another server by its system stats", () => {
+  assert.ok(looksLikeComfy(comfyStats));
+  assert.ok(!looksLikeComfy({ detail: "Not Found" }), "a FastAPI app on 8000");
+  assert.ok(!looksLikeComfy({ system: "up" }));
+  assert.ok(!looksLikeComfy(null));
+  assert.deepEqual([...OUTSIDE_ORIGINS], ["http://127.0.0.1:8188", "http://127.0.0.1:8000"]);
+});
+
+test("ComfyUI Desktop's port is found, and another server there is not taken for it", async () => {
+  const comfy = new ComfyManager(freshRoot(), () => {});
+  await withFetch(answering({ "http://127.0.0.1:8000": comfyStats }), async () => {
+    assert.equal(await comfy.findOutside(), "http://127.0.0.1:8000");
+  });
+  await withFetch(answering({ "http://127.0.0.1:8188": comfyStats, "http://127.0.0.1:8000": comfyStats }), async () => {
+    assert.equal(await comfy.findOutside(), "http://127.0.0.1:8188", "ComfyUI's own default first");
+  });
+  await withFetch(answering({ "http://127.0.0.1:8000": { detail: "Not Found" } }), async () => {
+    assert.equal(await comfy.findOutside(), null);
+  });
+});
+
+test("the app's install refuses while the player's own ComfyUI runs", async () => {
+  const comfy = new ComfyManager(freshRoot(), () => {});
+  await withFetch(answering({ "http://127.0.0.1:8000": comfyStats }), async () => {
+    await assert.rejects(comfy.install(nvidiaPc, () => {}), /already runs on this computer at http:\/\/127\.0\.0\.1:8000/);
+  });
+  assert.match(comfy.status().error, /Use that one/);
+});
+
+test("the player's choice of their own ComfyUI is remembered, and refused when none answers", async () => {
+  const root = freshRoot();
+  const comfy = new ComfyManager(root, () => {});
+  assert.equal(comfy.outsideChoice(), "");
+  await withFetch(answering({}), async () => {
+    await assert.rejects(comfy.useOutside(), /No ComfyUI answers/);
+  });
+  assert.equal(comfy.outsideChoice(), "");
+  await withFetch(answering({ "http://127.0.0.1:8188": comfyStats }), async () => {
+    assert.equal(await comfy.useOutside(), "http://127.0.0.1:8188");
+  });
+  assert.equal(comfy.outsideChoice(), "http://127.0.0.1:8188", "the world's start leaves theirs wired");
+  assert.equal(comfy.logFile, path.join(root, "comfy.log"));
 });

@@ -17,6 +17,21 @@ const runFile = promisify(execFile);
 const PORT = 8188;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 
+// Where a ComfyUI the player runs themselves is looked for: 8188 is
+// ComfyUI's own default (the portable build and a hand install), 8000 the
+// ComfyUI Desktop app's. A player who has one was otherwise sent through a
+// second 15 GB install that only fails on their Python and torch, when the
+// world could paint with theirs straight away.
+export const OUTSIDE_ORIGINS = [ORIGIN, "http://127.0.0.1:8000"] as const;
+
+// Whether a /system_stats answer is ComfyUI's. Other servers keep these
+// ports too (8000 is a common default), and one of those must never be
+// taken for a painter.
+export function looksLikeComfy(body: unknown): boolean {
+  const stats = body as { system?: unknown; devices?: unknown } | null;
+  return Boolean(stats) && typeof stats?.system === "object" && stats.system !== null && Array.isArray(stats.devices);
+}
+
 // Pinned ComfyUI release: the requirements set and the API surface are only
 // tested against this tag. A tag can be moved, so the clone must also land
 // on the commit the tag named when it was pinned.
@@ -143,8 +158,45 @@ export class ComfyManager {
   private get checkpointPath(): string {
     return path.join(this.appDir, "models", "checkpoints", CHECKPOINT.file);
   }
-  private get logFile(): string {
+  // Public so Show comfy.log can reveal it: the errors name the file, and a
+  // player could not find it under the app's data folder by themselves.
+  get logFile(): string {
     return path.join(this.rootDir, "comfy.log");
+  }
+  private get outsideFile(): string {
+    return path.join(this.rootDir, "outside.json");
+  }
+
+  // The address of a ComfyUI started outside the app that the player chose
+  // to paint with, or "". Kept so the world's start, which unwires an image
+  // stack removed while it slept, never takes theirs for the app's own when
+  // it listens at the same address.
+  outsideChoice(): string {
+    try {
+      const url = (JSON.parse(fs.readFileSync(this.outsideFile, "utf8")) as { url?: unknown }).url;
+      return typeof url === "string" ? url : "";
+    } catch {
+      return "";
+    }
+  }
+
+  // The first address where a ComfyUI the app did not start answers, or null.
+  async findOutside(): Promise<string | null> {
+    const ownRunning = this.child !== null && this.child.exitCode === null;
+    const answers = await Promise.all(
+      OUTSIDE_ORIGINS.map((origin) => (ownRunning && origin === ORIGIN ? false : this.comfyAnswers(origin))),
+    );
+    return OUTSIDE_ORIGINS.find((_origin, i) => answers[i]) ?? null;
+  }
+
+  // The player chose the ComfyUI they run themselves: nothing is installed,
+  // and the address is remembered for outsideChoice.
+  async useOutside(): Promise<string> {
+    const origin = await this.findOutside();
+    if (!origin) throw new Error("No ComfyUI answers on this computer now. Start yours, then try again.");
+    fs.mkdirSync(this.rootDir, { recursive: true });
+    fs.writeFileSync(this.outsideFile, JSON.stringify({ url: origin }));
+    return origin;
   }
 
   origin(): string {
@@ -224,11 +276,17 @@ export class ComfyManager {
     hardware: HardwareInfo,
     onProgress: (label: string, percent: number) => void,
   ): Promise<void> {
-    // Torch wheels alone run to several GB; demand headroom beyond the
-    // checkpoint before touching the network.
-    await ensureDiskSpace(this.rootDir, this.installed() ? 1 : CHECKPOINT.sizeGb + 9);
     this.error = "";
     try {
+      // A ComfyUI already running here paints with no download at all, and
+      // one on the app's port would answer in place of the app's own anyway.
+      const outside = this.installed() ? null : await this.findOutside();
+      if (outside) {
+        throw new Error(`A ComfyUI already runs on this computer at ${outside}. Use that one instead of installing a second.`);
+      }
+      // Torch wheels alone run to several GB; demand headroom beyond the
+      // checkpoint before touching the network.
+      await ensureDiskSpace(this.rootDir, this.installed() ? 1 : CHECKPOINT.sizeGb + 9);
       const python = await this.findPython();
       try {
         await runFile("git", ["--version"]);
@@ -270,6 +328,8 @@ export class ComfyManager {
           onProgress: (percent) => onProgress(label, 55 + percent * 0.45),
         });
       }
+      // The app's own ComfyUI paints from now on, not one chosen before.
+      fs.rmSync(this.outsideFile, { force: true });
       onProgress("Finishing up", 100);
     } catch (err) {
       this.error = err instanceof Error ? err.message : String(err);
@@ -284,12 +344,16 @@ export class ComfyManager {
     return this.portInUse();
   }
 
-  private async portInUse(): Promise<boolean> {
+  private portInUse(): Promise<boolean> {
+    return this.comfyAnswers(ORIGIN);
+  }
+
+  private async comfyAnswers(origin: string): Promise<boolean> {
     try {
-      const response = await fetch(`${ORIGIN}/system_stats`, {
+      const response = await fetch(`${origin}/system_stats`, {
         signal: AbortSignal.timeout(1500),
       });
-      return response.ok;
+      return response.ok && looksLikeComfy(await response.json());
     } catch {
       return false;
     }
