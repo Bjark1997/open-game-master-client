@@ -23,7 +23,6 @@ import { fetchCover, fetchIncoming, OdmDownload, renameIncoming, sweepCovers } f
 import { createShortCache, createTransitionDebounce } from "./throttle";
 import { createIdleStopper, IDLE_STOP_GRACE_MS } from "./world-idle";
 import { createAndroidOfferNotices } from "./offer-notices";
-import { installBellNotices } from "./bell-notices";
 import { createShareIn, type ShareInPlugin } from "./share-in-core";
 import {
   createLocalWorld,
@@ -418,11 +417,6 @@ void LocalNotifications.addListener("localNotificationActionPerformed", (action)
   if (listeners.size) emit(event);
   else heldEvent = event;
 });
-
-// The bell's own news ("Recap ready", a session moved) posts a system
-// notification while the page is hidden; the WebView has no Notification
-// API for it, so the app lends one (bell-notices.ts).
-installBellNotices(window as { Notification?: unknown }, { notifications: LocalNotifications });
 
 // ---------- recordings shared to the app ----------
 // "Share to Open Game Master" from a voice recorder: the native side copies
