@@ -14,6 +14,7 @@ import {
   heroLine,
   pickContinueCampaign,
   pickPrimaryHost,
+  recapDoor,
   recapText,
   reconcileLocal,
   relativeTime,
@@ -324,6 +325,14 @@ test("the recap panel shows the DM's last words or the quiet line for the table'
   assert.match(recapText(campaign({ status: "lobby" })).text, /seats are filling/);
   assert.match(recapText(campaign({ status: "ended" })).text, /told to its end/);
   assert.match(recapText(campaign()).text, /has not spoken yet/);
+});
+
+test("a session recap says where the party left off, and its door opens the recap over the table", () => {
+  const glance = { recap: "The GM's last line.", sessionRecap: { number: 3, unread: true, leftOff: "You stand at the sealed door." } };
+  assert.deepEqual(recapText(campaign({ glance })), { text: "You stand at the sealed door.", quiet: false });
+  assert.deepEqual(recapDoor(campaign({ id: "c 1", glance })), { path: "/campaigns/c%201?recap=3", number: 3, unread: true });
+  assert.equal(recapDoor(campaign({ glance: { recap: "x" } })), null, "an older host sends none");
+  assert.equal(recapDoor(campaign({ glance: { sessionRecap: { number: 2, unread: false, leftOff: "" } } })).unread, false);
 });
 
 test("the status line lights its lamp for the device world and names the build", () => {

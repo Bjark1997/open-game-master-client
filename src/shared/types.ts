@@ -445,6 +445,11 @@ export interface HomeGlance {
   // the slot says "between sessions" and the date rather than "active" all
   // week. Absent from a host without sessions.
   session?: HomeSession;
+  // The newest session recap for this account and whether they have read
+  // it (server session recaps, SERVER_FEATURES.sessionRecaps): the slot
+  // says "Recap ready" and "When last we left" reads where the party left
+  // off. Absent when no session has a recap, and from an older host.
+  sessionRecap?: { number: number; unread: boolean; leftOff: string };
 }
 
 export interface HomeSession {

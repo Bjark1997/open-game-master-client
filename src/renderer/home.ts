@@ -20,6 +20,7 @@ import {
   nextCreationHost,
   pickPrimaryHost,
   reconcileLocal,
+  recapDoor,
   recapText,
   seatLine,
   nextSessionLine,
@@ -617,6 +618,16 @@ function recapPanel(pick: ContinuePick): HTMLElement {
   // When it was, and when the table meets next (server issue 586).
   const timing = () => [agoLabel(campaign.glance?.recapAt ?? campaign.updatedAt, undefined, translate), nextSessionLine(campaign, currentShellLanguage(), translate)].filter(Boolean).join(" · ");
   if (timing()) panel.append(localizeShellComputed(el("span", "tt-mono"), timing));
+  // The whole recap of the last session, opened over the table.
+  const door = recapDoor(campaign);
+  if (door) {
+    const link = el("button", "tt-recap-link");
+    link.type = "button";
+    if (door.unread) link.append(el("span", "tt-recap-new"));
+    link.append(localizeShellComputed(el("span", ""), () => translate(door.unread ? "Read the session {n} recap (new)" : "Read the session {n} recap", { n: door.number })));
+    link.addEventListener("click", () => openHost(pick.host, door.path, link));
+    panel.append(link);
+  }
   return reveal(panel, 720);
 }
 
@@ -703,8 +714,13 @@ function slot(group: HostGroup, row: CampaignRow): HTMLElement {
     door.append(shellElement("span", "tt-slot-line", row.reason));
   } else {
     door.append(localizeShellComputed(el("span", "tt-slot-line"), () => slotLine(campaign, undefined, translate)));
+    // A session recap this account has not read: the slot says so, and
+    // opens the table with the recap over it.
+    const recap = recapDoor(campaign);
+    if (recap?.unread) door.append(shellElement("span", "tt-slot-recap", "Recap ready"));
     door.addEventListener("click", () => {
       if (row.action === "signIn") void signInTo(host.origin, host.username);
+      else if (recap?.unread) openHost(host, recap.path, door);
       else openCampaign(host, campaign.id, door);
     });
   }

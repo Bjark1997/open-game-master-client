@@ -406,7 +406,9 @@ export function slotMeta(campaign: HomeCampaign, t = english): string {
 // "When last we left": the recap, or the quiet line the server shows in
 // its place.
 export function recapText(campaign: HomeCampaign): { text: string; quiet: boolean } {
-  const recap = campaign.glance?.recap?.trim() || "";
+  // The newest session's recap says where the party left off better than
+  // the last line the GM said; the last line stands in before there is one.
+  const recap = campaign.glance?.sessionRecap?.leftOff?.trim() || campaign.glance?.recap?.trim() || "";
   if (recap) return { text: recap, quiet: false };
   if (campaign.status === "lobby") {
     return { text: "The table is set and the seats are filling. The tale begins when the party is gathered.", quiet: true };
@@ -415,6 +417,15 @@ export function recapText(campaign: HomeCampaign): { text: string; quiet: boolea
     return { text: "This tale has been told to its end. The chronicle keeps every page.", quiet: true };
   }
   return { text: "The Game Master has not spoken yet. Step in and the first scene is yours.", quiet: true };
+}
+
+// The way into a table's newest session recap, on a host that keeps them:
+// the game route opens it over the table (the server's ?recap=N). Null when
+// the table has none.
+export function recapDoor(campaign: HomeCampaign): { path: string; number: number; unread: boolean } | null {
+  const recap = campaign.glance?.sessionRecap;
+  if (!recap || !Number.isInteger(recap.number) || recap.number < 1) return null;
+  return { path: `/campaigns/${encodeURIComponent(campaign.id)}?recap=${recap.number}`, number: recap.number, unread: recap.unread === true };
 }
 
 // The status line at the foot of the menu, the way a title screen shows
