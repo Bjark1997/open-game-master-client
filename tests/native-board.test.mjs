@@ -22,6 +22,135 @@ test('a reloaded or crashed page ends the native view it can no longer close', (
   assert.equal(closed, 0);
 });
 
+test('an installed manifest must agree with the guest opt-in, without disabling local use', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'odm-guest-package-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const file = path.join(root, 'native.json');
+  const manifest = path.join(root, 'addon.json');
+  const guest = {origin:'https://fixture.invalid',instanceId:'world-1',addonVersion:'1.2.3'};
+  const installed = {id:'sample',version:'1.2.3',contributes:{boardViews:[{id:'map'}]}};
+  fs.writeFileSync(path.join(root,'view.mjs'), '');
+  fs.writeFileSync(file, JSON.stringify({addonId:'sample',viewId:'map',root,entry:'view.mjs',guest}));
+  assert.deepEqual(readNativeRegistration(file).guest, guest, 'a separate trusted renderer has its own registration');
+  for (const text of [
+    JSON.stringify({...installed,version:'1.2.2'}),
+    JSON.stringify({...installed,id:'other'}),
+    JSON.stringify({...installed,contributes:{boardViews:[{id:'different'}]}}),
+    '{',
+    JSON.stringify(installed) + ' '.repeat(256 * 1024),
+  ]) {
+    fs.writeFileSync(manifest, text);
+    const local = readNativeRegistration(file);
+    assert.equal(local.guest, undefined);
+    assert.equal(local.addonId, 'sample');
+  }
+  fs.writeFileSync(manifest, JSON.stringify(installed));
+  assert.deepEqual(readNativeRegistration(file).guest, guest);
+});
+
+test('a guest child matches the installed version and stops accepting traffic after mount revocation', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'odm-native-guest-'));
+  const entry = path.join(root, 'view.mjs');
+  const config = path.join(root, 'native.json');
+  const booted = path.join(root, 'booted');
+  const releaseReady = path.join(root, 'release-ready');
+  fs.writeFileSync(entry, `import fs from 'node:fs'; import {createInterface} from 'node:readline';
+    for await (const line of createInterface({input:process.stdin})) {
+      const p=JSON.parse(line);
+      if (p.type==='init') {
+        fs.writeFileSync(${JSON.stringify(booted)},JSON.stringify(p));
+        const ready = setInterval(() => {
+          if (!fs.existsSync(${JSON.stringify(releaseReady)})) return;
+          clearInterval(ready);
+          console.log(JSON.stringify({native:1,type:'ready'}));
+        },10).unref();
+      }
+      if (p.type==='close') process.exit(0);
+    }`);
+  fs.writeFileSync(config, JSON.stringify({ addonId:'sample',viewId:'map',root,entry:'view.mjs',
+    guest:{origin:'https://fixture.invalid',instanceId:'world-1',addonVersion:'1.2.3'} }));
+  let manager;
+  t.after(async () => {
+    await manager?.dispose();
+    fs.rmSync(root,{recursive:true,force:true});
+  });
+  const local = JSON.parse(fs.readFileSync(config, 'utf8'));
+  fs.writeFileSync(config, JSON.stringify({...local,addonVersion:'1.0.0'}));
+  const mismatch = readNativeRegistration(config);
+  assert.equal(mismatch.addonId, 'sample', 'the local registration still works');
+  assert.equal(mismatch.guest, undefined, 'a different local version prevents guest use');
+  fs.writeFileSync(config, JSON.stringify({...local,addonVersion:'1.2.3'}));
+  manager = new NativeBoard(readNativeRegistration(config),{node:process.execPath,parentWindow:'123',emit(){}});
+
+  const key = {addonId:'sample',viewId:'map'};
+  let stillMounted = true;
+  const authorized = { attached: () => stillMounted, authorized: () => stillMounted };
+  assert.equal(await manager.open(7,key,authorized),null);
+  assert.equal(await manager.open(7,{...key,addonVersion:'2.0.0'},authorized),null);
+  assert.equal(fs.existsSync(booted),false);
+  fs.writeFileSync(releaseReady,'ready');
+  const opened = await manager.open(7,{...key,addonVersion:'1.2.3'},authorized);
+  assert.ok(opened?.id);
+  assert.deepEqual(JSON.parse(fs.readFileSync(booted,'utf8')),{native:1,type:'init',parentWindow:'123',settings:{}});
+  stillMounted = false;
+  assert.throws(() => manager.send(7,opened.id,{type:'snapshot'}),/Refused/);
+  await manager.close(7,opened.id);
+  fs.unlinkSync(booted);
+  fs.unlinkSync(releaseReady);
+
+  stillMounted = true;
+  const opening = manager.open(7,{...key,addonVersion:'1.2.3'},authorized);
+  for (let n=0; n<100 && !fs.existsSync(booted); n++) await new Promise(resolve => setTimeout(resolve,10));
+  assert.ok(fs.existsSync(booted));
+  stillMounted = false;
+  fs.writeFileSync(releaseReady,'ready');
+  await assert.rejects(opening,/stopped during startup/);
+  assert.equal(manager.active,null);
+});
+
+test('a stopped guest child informs only its still-attached board, even after credential revocation', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'odm-native-guest-stop-'));
+  const entry = path.join(root, 'view.mjs');
+  const config = path.join(root, 'native.json');
+  const stop = path.join(root, 'stop');
+  fs.writeFileSync(entry, `import fs from 'node:fs'; import {createInterface} from 'node:readline';
+    for await (const line of createInterface({input:process.stdin})) {
+      const p=JSON.parse(line);
+      if (p.type==='init') {
+        console.log(JSON.stringify({native:1,type:'ready'}));
+        setInterval(() => {
+          if (fs.existsSync(${JSON.stringify(stop)})) {
+            process.stdout.write(JSON.stringify({native:1,type:'message',message:{odm:1,type:'tile',x:2,y:4}})+'\\n', () => process.exit(0));
+          }
+        },10).unref();
+      }
+      if (p.type==='close') process.exit(0);
+    }`);
+  fs.writeFileSync(config, JSON.stringify({ addonId:'sample',viewId:'map',root,entry:'view.mjs',
+    guest:{origin:'https://fixture.invalid',instanceId:'world-1',addonVersion:'1.2.3'} }));
+  const messages=[];
+  const manager=new NativeBoard(readNativeRegistration(config),{node:process.execPath,parentWindow:'123',emit:(_owner,_id,message)=>messages.push(message)});
+  t.after(async () => {
+    await manager.dispose();
+    for (const file of [config,entry,stop]) if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(root);
+  });
+
+  const key={addonId:'sample',viewId:'map',addonVersion:'1.2.3'};
+  for (const sameBoard of [true,false]) {
+    let signedIn = true;
+    let attached = true;
+    assert.ok(await manager.open(7,key,{authorized:()=>signedIn,attached:()=>attached}));
+    const exited = manager.active.exited;
+    signedIn = false;
+    attached = sameBoard;
+    fs.writeFileSync(stop,'stop');
+    await exited;
+    assert.deepEqual(messages.splice(0),sameBoard ? [{odm:1,type:'error',message:'Native view stopped.'}] : []);
+    fs.unlinkSync(stop);
+  }
+});
+
 test('native view only launches its local registration; private pipes omit parent secrets and close cleanly', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'odm-native-test-'));
   const entry = path.join(root, 'view.mjs');
