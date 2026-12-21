@@ -90,6 +90,7 @@ test("plain words for what was shared and for every dead end", () => {
   assert.equal(unreadableFile({ files: [{ name: "a.m4a" }, { name: "memo.amr" }] }), "memo.amr");
   assert.equal(unreadableFile({ files: [{ name: "a.M4A" }, { name: "tracks.zip" }] }), "");
   assert.equal(sizeWords(84 * 1024 * 1024), "84 MB");
+  assert.equal(sizeWords(134_661), "132 KB");
   assert.equal(sizeWords(3 * 1024 ** 3), "3.0 GB");
 });
 

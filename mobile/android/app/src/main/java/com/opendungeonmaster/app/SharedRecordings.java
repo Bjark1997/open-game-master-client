@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
+import androidx.core.content.IntentCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -74,10 +75,10 @@ final class SharedRecordings {
         if (!isShare(intent)) return;
         Set<Uri> uris = new LinkedHashSet<>();
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            Uri one = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
             if (one != null) uris.add(one);
         } else {
-            ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            ArrayList<Uri> many = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri.class);
             if (many != null) uris.addAll(many);
         }
         ClipData clip = intent.getClipData();
@@ -296,10 +297,13 @@ final class SharedRecordings {
                     entry.remove("uri");
                 }
             }
+        } catch (SecurityException error) {
+            failure = "The app that shared the recording did not let Open Game Master read it. Share it again from Files or from the recorder itself.";
         } catch (Exception error) {
             String message = error.getMessage();
-            failure = message == null || message.isEmpty() ? "The recording could not be read from the app that shared it." : message;
-            if (message != null && message.contains("ENOSPC")) failure = "The phone is out of space for a copy of the recording.";
+            failure = message != null && message.contains("ENOSPC")
+                ? "The phone is out of space for a copy of the recording. Free some space, then share it again."
+                : "The recording could not be read from the app that shared it. Share it again, or from Files.";
         }
         synchronized (SharedRecordings.class) {
             try {

@@ -101,7 +101,8 @@ export function onlyChoice(view: ShareView): ShareChoice | null {
 export function sizeWords(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+  if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 // The sheet's heading for what was shared.

@@ -331,6 +331,5 @@ export function showShare(next: SharedBatch): void {
       return;
     }
     paint(body, batch, result);
-    sheet.querySelector<HTMLButtonElement>(".share-in-choice:not(:disabled)")?.focus();
   });
 }
