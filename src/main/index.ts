@@ -11,6 +11,7 @@ import { registerIpc, type ShellIpc } from "./ipc";
 import { applyPendingReset } from "./reset";
 import { LOCAL_SERVER_ID, ServerStore, type TokenCrypt } from "./servers";
 import { QuickTunnel } from "./tunnel";
+import { sharedWithOutside } from "./store-paths";
 import {
   detectInstallKind,
   flatpakIsSystemWide,
@@ -140,7 +141,17 @@ function main(): void {
       path.join(app.getPath("userData"), "bin"),
       path.join(app.getPath("userData"), "tunnel.log"),
     );
-    const localAi = new LocalAiManager(path.join(app.getPath("userData"), "local-ai"));
+    // Local AI runs programs from outside the package (Python, pip,
+    // ComfyUI, llama-server) on the files kept here, so in the Microsoft
+    // Store package it lives where they can see it (src/main/store-paths.ts).
+    // The Store check (scripts/smoke-installed.mjs store) looks for it there
+    // from outside the package, by the line printed here.
+    const localAiDir = sharedWithOutside(path.join(app.getPath("userData"), "local-ai"));
+    if (localAiDir !== path.join(app.getPath("userData"), "local-ai")) {
+      fs.mkdirSync(localAiDir, { recursive: true });
+      console.log(`[store] local AI is kept at ${localAiDir}`);
+    }
+    const localAi = new LocalAiManager(localAiDir);
     // Which package this install came from: electron-builder writes
     // resources/package-type into the rpm and deb it builds, and nowhere
     // else, so it is the package manager's own claim on these files.
