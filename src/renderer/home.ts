@@ -20,6 +20,7 @@ import {
   nextCreationHost,
   pickPrimaryHost,
   reconcileLocal,
+  recapReady,
   recapText,
   seatLine,
   nextSessionLine,
@@ -701,6 +702,8 @@ function slot(group: HostGroup, row: CampaignRow): HTMLElement {
   const art = slotArt(host, campaign);
   const status = shellElement("span", `tt-slot-badge tt-slot-badge-${campaign.status}`, statusLabel(campaign));
   art.append(status);
+  // A session's recap this player has not read yet (the bell said so too).
+  if (recapReady(campaign)) art.append(shellElement("span", "tt-slot-recap", "Recap ready"));
   door.append(art, el("span", "tt-slot-title", campaign.title));
   if (row.action === "blocked") {
     door.classList.add("tt-slot-blocked");

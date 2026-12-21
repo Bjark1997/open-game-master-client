@@ -1024,6 +1024,26 @@
   transition: border-color var(--dur-move) var(--ease-snap), box-shadow var(--dur-move) var(--ease-snap);
 }
 .tt-slot:hover:not(:disabled) .tt-slot-badge { border-color: color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 70%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 35%, transparent); }
+.tt-slot-recap {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--theme-night-amber-400, #e2bd52);
+  color: var(--theme-night-stone-950, #0d0b1c);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  z-index: 3;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 45%, transparent);
+  animation: tt-recap-in 420ms var(--ease-snap) 260ms both;
+}
+@keyframes tt-recap-in { from { opacity: 0; transform: translateY(6px) scale(0.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tt-slot-recap { animation: none; } }
+html[data-reduced-motion="reduce"] .tt-slot-recap { animation: none; }
 .tt-slot-badge-lobby { color: #9fd3ff; border-color: rgba(125, 190, 255, 0.4); }
 .tt-slot-badge-ended { color: var(--theme-night-stone-400, #aeaac6); border-color: color-mix(in srgb, color-mix(in srgb, var(--theme-night-stone-500, #8f8aab) 45%, var(--theme-night-stone-600, #575170)) 50%, transparent); }
 /* A table in play carries a lit lamp in its badge. */

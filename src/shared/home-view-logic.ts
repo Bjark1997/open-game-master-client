@@ -406,7 +406,9 @@ export function slotMeta(campaign: HomeCampaign, t = english): string {
 // "When last we left": the recap, or the quiet line the server shows in
 // its place.
 export function recapText(campaign: HomeCampaign): { text: string; quiet: boolean } {
-  const recap = campaign.glance?.recap?.trim() || "";
+  // The written recap's "Where we left off" says it best; the last line
+  // spoken stands in where there is none.
+  const recap = campaign.glance?.sessionRecap?.leftOff || campaign.glance?.recap?.trim() || "";
   if (recap) return { text: recap, quiet: false };
   if (campaign.status === "lobby") {
     return { text: "The table is set and the seats are filling. The tale begins when the party is gathered.", quiet: true };
@@ -452,4 +454,10 @@ export function deviceStatusLine(
   const bits = [words];
   if (appVersion) bits.push(`v${appVersion}`);
   return { tone, text: bits.join(" · ") };
+}
+
+// "Recap ready" on a slot: the table's newest session recap, not yet read
+// by this account.
+export function recapReady(campaign: HomeCampaign): boolean {
+  return campaign.glance?.sessionRecap?.unread === true;
 }

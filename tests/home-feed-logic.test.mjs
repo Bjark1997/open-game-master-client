@@ -183,6 +183,19 @@ test("the title screen's glance rides the list: pictures pinned to the host, the
     origin,
   );
   assert.deepEqual(withAct[0].glance.chapter, { index: 3, title: "", act: 2, actTitle: "The Drowned Hymn" });
+  // A host that writes session recaps (server 0.49) says which is newest and
+  // whether this account has read it; a malformed one is left out.
+  const withRecap = parseCampaigns(
+    {
+      campaigns: [
+        { id: "c6", title: "Recaps", status: "active", role: "player", ownerUserId: "someone", glance: { sessionRecap: { number: 4, unread: true, leftOff: " At the drowned gate. " } } },
+        { id: "c7", title: "Odd", status: "active", role: "player", ownerUserId: "someone", glance: { sessionRecap: { number: "four" } } },
+      ],
+    },
+    origin,
+  );
+  assert.deepEqual(withRecap[0].glance.sessionRecap, { number: 4, unread: true, leftOff: "At the drowned gate." });
+  assert.equal("sessionRecap" in withRecap[1].glance, false);
   // No owned row: the seat is unknown and left out rather than guessed.
   const guest = parseCampaigns({ campaigns: [{ id: "g", title: "Guest", status: "active", role: "player", dmUserId: "x" }] }, origin);
   assert.equal("dmSeat" in guest[0], false);
