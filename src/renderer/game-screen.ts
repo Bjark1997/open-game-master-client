@@ -10,6 +10,7 @@ import { nativeEligible } from "../shared/portal-logic.js";
 import { reportAppFacts, type ReportAppFacts } from "../shared/diagnostics.js";
 import type { ReportSaveResult, ShellShareStatus } from "../shared/types.js";
 import type { NativeBoardApi } from "../shared/native-board.js";
+import type { SharedSource } from "../shared/share-in-logic.js";
 import { show } from "./chrome.js";
 import type { AppLanguageChoice } from "./shell-language.js";
 import { el } from "./dom.js";
@@ -83,9 +84,20 @@ interface ShellHostApi {
   // process's table screen). The GM's TV view button asks for it; without it
   // the page shows the view in this window instead.
   openTableScreen?(campaignId: string): Promise<boolean>;
+  // Recordings shared to the app, for the table opened for them
+  // (src/renderer/share-in.ts); taken once by its Add a session dialog.
+  takeSharedRecordings?(): Promise<SharedSource[]>;
 }
 
 const LOCAL = "local";
+
+// The recordings the share sheet handed the table it opened. Taken once: a
+// second ask, or another table's, finds none.
+let sharedForTable: SharedSource[] | null = null;
+
+export function handOverSharedRecordings(files: SharedSource[]): void {
+  sharedForTable = files;
+}
 let mount: GameMount | null = null;
 let mountedHost = "";
 let bundle: Promise<GameModule> | null = null;
@@ -268,6 +280,13 @@ function shellHostApi(hostId: string, origin: string, current: () => GameMount |
   if (window.odm.openTableScreen) {
     const openTable = window.odm.openTableScreen;
     api.openTableScreen = (campaignId) => openTable(hostId, campaignId);
+  }
+  if (window.odm.sharedRecordings) {
+    api.takeSharedRecordings = async () => {
+      const files = sharedForTable ?? [];
+      sharedForTable = null;
+      return files;
+    };
   }
   return api;
 }

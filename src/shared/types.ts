@@ -521,8 +521,31 @@ export interface HomeFeed {
   refreshedAt: string;
 }
 
+// Recordings shared to the app from another one (Android's share sheet),
+// for Add a session (src/shared/share-in-logic.ts). The app copies them in
+// first ("copying"); "ready" can be read, "failed" says why not.
+export interface SharedRecordingFile {
+  index: number;
+  name: string;
+  mime: string;
+  size: number;
+  // Milliseconds; 0 when the app that shared it did not say.
+  lastModified: number;
+}
+
+export interface SharedBatch {
+  id: string;
+  state: "copying" | "ready" | "failed";
+  error?: string;
+  // More files came than a session has tracks; the first ones were kept.
+  tooMany: boolean;
+  files: SharedRecordingFile[];
+}
+
 export type ShellEvent =
   | { kind: "show-manager"; notice?: string }
+  // Recordings were shared to the app, or their copy finished or failed.
+  | { kind: "shared-recordings"; batch: SharedBatch }
   // The platform back gesture (Android): leave the current screen for home,
   // or, from home, leave the app.
   | { kind: "back" }
@@ -578,6 +601,16 @@ export interface OdmBridge {
   // unless the app is in front and the card is in view; a tap sends an
   // open-offer event. Answers whether one was shown. clearOfferNotice takes
   // it away once the offer is settled.
+  // Recordings shared to the app ("Share to Open Game Master" from a voice
+  // recorder), for a GM to bring a session in (src/renderer/share-in.ts).
+  // pending is the newest share, read pieces of a file by its index, and
+  // release lets the app's copies go. Android only: a desktop drops the
+  // file on the Add a session dialog instead.
+  sharedRecordings?: {
+    pending(): Promise<SharedBatch | null>;
+    read(batchId: string, index: number, offset: number, length: number): Promise<Uint8Array>;
+    release(batchId: string): Promise<void>;
+  };
   offerNotice?(notice: OfferNotice, cardInView: boolean): Promise<boolean>;
   clearOfferNotice?(offerId: string): Promise<void>;
   // The screens' theme (phase 29), so the shell's chrome and the OS

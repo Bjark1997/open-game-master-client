@@ -41,6 +41,20 @@
                 <data android:scheme="odm" />
             </intent-filter>
 
+            <!-- Share to Open Game Master: a GM shares a session's recording
+                 (or several tracks, or a recording bot's zip) from a voice
+                 recorder, a file manager or a download, and brings it into
+                 a campaign (SharedRecordings, ShareInPlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+
             <!-- App Links for /j invite pages and QR codes. autoVerify checks
                  /.well-known/assetlinks.json, served by the /j Cloudflare
                  Worker from its ANDROID_CERT_SHA256 fingerprint list. -->

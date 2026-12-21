@@ -420,6 +420,66 @@ select:where(:not(.game-root *)):focus {
   .update-popup-scrim, .update-popup { animation: none; }
 }
 
+/* ---------- the share sheet (share-in.ts): a recording shared to the app,
+   and the campaign it is for. Built on the update popup's scrim and card. */
+
+.share-in { width: min(30rem, 100%); max-height: calc(100dvh - 2.5rem); overflow-y: auto; }
+.share-in h2 { text-wrap: balance; }
+.share-in p.sub { margin-bottom: 0.25rem; }
+.share-in-files { list-style: none; margin: 0.4rem 0 0.6rem; padding: 0; display: grid; gap: 0.35rem; }
+.share-in-files li { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--foreground); }
+.share-in-files svg { width: 1rem; height: 1rem; flex: none; color: var(--gold-300, var(--theme-night-amber-300, #ecd287)); }
+.share-in-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-in-file-size, .share-in-more { color: var(--ink-400); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.share-in-body { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
+.share-in-body > * { animation: share-in-rise 240ms var(--ease-snap) both; }
+.share-in-waiting { display: flex; align-items: center; gap: 0.6rem; margin: 0; color: var(--ink-400); }
+.share-in-ask { margin: 0; font-size: 0.9rem; color: var(--ink-400); }
+.share-in-list { display: grid; gap: 0.5rem; }
+.share-in-list > * { animation: share-in-rise 260ms var(--ease-snap) both; }
+.share-in-list > :nth-child(2) { animation-delay: 40ms; }
+.share-in-list > :nth-child(3) { animation-delay: 80ms; }
+.share-in-list > :nth-child(n + 4) { animation-delay: 120ms; }
+.share-in-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 28%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms var(--ease-snap);
+}
+.share-in-choice:hover:not(:disabled) { border-color: color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 70%, transparent); background: color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 10%, transparent); }
+.share-in-choice:focus-visible { outline: 2px solid var(--gold-300, var(--theme-night-amber-300, #ecd287)); outline-offset: 2px; }
+.share-in-choice:active:not(:disabled) { transform: scale(0.98); }
+.share-in-choice:disabled { opacity: 0.62; cursor: not-allowed; }
+.share-in-choice > svg { width: 1.1rem; height: 1.1rem; flex: none; color: var(--gold-300, var(--theme-night-amber-300, #ecd287)); }
+.share-in-thumb { width: 3rem; height: 3rem; flex: none; border-radius: 0.5rem; background: color-mix(in srgb, var(--foreground) 8%, transparent) center / cover no-repeat; }
+.share-in-thumb.painted { animation: share-in-fade 300ms ease-out both; }
+.share-in-words { display: grid; flex: 1; min-width: 0; gap: 0.1rem; }
+.share-in-title { font-family: var(--font-display); letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-in-host { font-size: 0.78rem; color: var(--ink-400); text-wrap: pretty; }
+.share-in-problem { margin: 0; color: var(--danger); }
+.share-in-empty, .share-in-note { margin: 0; color: var(--ink-400); text-wrap: pretty; }
+.share-in-trouble { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; color: var(--ink-400); }
+.share-in-trouble p { margin: 0; flex: 1 1 12rem; }
+.share-in .btn { min-height: 2.75rem; }
+@keyframes share-in-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes share-in-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .share-in-body > *, .share-in-list > *, .share-in-thumb.painted { animation: none; }
+}
+html[data-reduced-motion="reduce"] .share-in-body > *,
+html[data-reduced-motion="reduce"] .share-in-list > *,
+html[data-reduced-motion="reduce"] .share-in-thumb.painted { animation: none; }
+
 /* ---- Story AI (local-ai.ts, harness-ai.ts): optional tuning folded away,
    the read-aloud tick, a painter test that waits without a figure, and the
    picture it brought back. Shell-only, so never inside .game-root. ---- */
