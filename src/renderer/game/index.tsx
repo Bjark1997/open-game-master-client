@@ -86,7 +86,7 @@ const ROUTES: Route[] = [
   // board, the scene and the title cards with no chrome, for a second
   // screen at an in-person table.
   { pattern: "/campaigns/:campaignId/table", load: () => import("@/app/campaigns/[campaignId]/table/page"), skeleton: "table" },
-  // The GM's Next session sheet (server 0.49): the strong start, open
+  // The GM's Next session sheet (server 0.48.1): the strong start, open
   // secrets and their clues, clocks and loose threads, each linking back to
   // the table's panel that holds it.
   {
