@@ -132,6 +132,7 @@ for (const mode of ["named", "quick"]) {
   test(`Stop during successful ${mode} warmup never reports running`, async () => {
     const reachable = deferred();
     const reachableStarted = deferred();
+    const dnsAsked = deferred();
     const tunnel = new QuickTunnel("unused", "unused.log");
     const observed = [];
     tunnel.onStatus(() => observed.push(tunnel.status().state));
@@ -152,6 +153,7 @@ for (const mode of ["named", "quick"]) {
       }
       if (options?.method === "DELETE") return { ok: true };
       if (String(url).startsWith("https://cloudflare-dns.com/")) {
+        dnsAsked.resolve();
         return { json: async () => ({ Answer: [{}] }) };
       }
       if (String(url).endsWith("/api/health")) {
@@ -162,7 +164,10 @@ for (const mode of ["named", "quick"]) {
     };
     try {
       const started = tunnel.start(3333);
-      await reachableStarted.promise;
+      // A named tunnel never tries its own address: it waits for cloudflared
+      // to say it is connected, which this one has not yet.
+      if (mode === "named") await dnsAsked.promise;
+      else await reachableStarted.promise;
       const stopped = tunnel.stop();
       reachable.resolve({ ok: true });
       await Promise.resolve();
@@ -178,3 +183,75 @@ for (const mode of ["named", "quick"]) {
     }
   });
 }
+
+// One named start against a child the test drives. DNS answers at once; the
+// host cannot reach its own public address, as behind most home routers.
+async function namedStart(drive, check) {
+  const tunnel = new QuickTunnel("unused", "unused.log");
+  const children = [];
+  const asked = [];
+  const ensure = mock.method(tunnel, "ensureBinary", async () => "unused-cloudflared");
+  const log = mock.method(fs, "createWriteStream", () => new PassThrough());
+  const spawn = mock.method(childProcess, "spawn", (_bin, args) => {
+    const child = runningChild();
+    child.kill = () => {
+      queueMicrotask(() => child.finishExit());
+      return true;
+    };
+    children.push(child);
+    setTimeout(() => drive(child, args.includes("--token") ? "named" : "quick"), 5);
+    return child;
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    asked.push(`${options?.method ?? "GET"} ${url}`);
+    if (options?.method === "POST") return { ok: true, json: async () => session };
+    if (options?.method === "DELETE") return { ok: true };
+    if (String(url).startsWith("https://cloudflare-dns.com/")) return { json: async () => ({ Answer: [{}] }) };
+    if (String(url).includes("trycloudflare.com")) return { ok: true };
+    throw new Error("unreachable from here");
+  };
+  try {
+    await check(tunnel, asked, children);
+  } finally {
+    await tunnel.stop();
+    ensure.mock.restore();
+    log.mock.restore();
+    spawn.mock.restore();
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("a named address is handed over once cloudflared is connected, reachable from here or not", async () => {
+  await namedStart(
+    (child) => {
+      child.stderr.emit("data", Buffer.from("INF Starting tunnel\nINF Registered tunnel conn"));
+      child.stderr.emit("data", Buffer.from("ection connIndex=0\n"));
+    },
+    async (tunnel, asked) => {
+      const began = Date.now();
+      const status = await tunnel.start(3333);
+      assert.equal(status.state, "running");
+      assert.equal(status.mode, "named");
+      assert.equal(status.url, "https://play-abcd1234.opendungeonmaster.com");
+      assert.ok(Date.now() - began < 1000, "nothing else was waited for");
+      assert.equal(asked.some((line) => line.endsWith("/api/health")), false);
+    },
+  );
+});
+
+test("a helper that stops before it connects gives way to a quick tunnel at once", async () => {
+  await namedStart(
+    (child, mode) => {
+      if (mode === "named") child.finishExit();
+      else child.stderr.emit("data", Buffer.from("https://alpha.trycloudflare.com"));
+    },
+    async (tunnel, asked, children) => {
+      const status = await tunnel.start(3333);
+      assert.equal(status.state, "running");
+      assert.equal(status.mode, "quick");
+      assert.equal(children.length, 2);
+      assert.ok(asked.some((line) => line.startsWith("DELETE ") && line.endsWith("/session/ABCD1234")));
+    },
+  );
+});

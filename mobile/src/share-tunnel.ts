@@ -14,14 +14,18 @@ import type { ShellEvent, TunnelStatus } from "../../src/shared/types";
 // the address to resolve and answer, and keeps the server's publicUrl true.
 
 const REACHABLE_WAIT_MS = 90_000;
-// The named warm-up is best effort, so it waits a fraction of that before
-// handing the host their address.
+// How long a named tunnel is given to connect and its name to appear before
+// the host is handed the address regardless.
 const WARMUP_WAIT_MS = 20_000;
 const POLL_MS = 1500;
+// The native side is on this device, so it can be asked more often.
+const CONNECTED_POLL_MS = 250;
 
 export interface SharePluginStatus {
   available: boolean;
   running: boolean;
+  // cloudflared has said that Cloudflare's edge has the tunnel.
+  connected: boolean;
   url: string;
   mode: string;
 }
@@ -169,22 +173,33 @@ export function createShareTunnel(deps: ShareTunnelDeps) {
     throw new Error("The tunnel came up but never became reachable.");
   }
 
+  // Until cloudflared says the edge has the tunnel, or it ends, or the
+  // budget is spent.
+  async function waitConnected(budgetMs: number): Promise<void> {
+    const deadline = deps.now() + budgetMs;
+    while (deps.now() < deadline && !stopRequested) {
+      const status = await deps.plugin.shareStatus().catch(() => null);
+      if (!status?.running || status.connected) return;
+      await deps.sleep(CONNECTED_POLL_MS);
+    }
+  }
+
   // A named tunnel is up the moment cloudflared connects with its token:
   // the hostname, the DNS record and the ingress rule were all made by the
-  // broker before this ran. The warm-up below is a courtesy, not a verdict,
-  // because the two things it checks routinely fail for the host alone
-  // while working for everyone else: a fresh CNAME takes time to reach this
-  // device's resolver, and a phone usually cannot reach its own public
-  // hostname at all through carrier NAT. Throwing the named tunnel away for
-  // an anonymous trycloudflare one on either of those was the bug: the host
-  // ended up with a worse address than the one they had already been given.
+  // broker before this ran. So that is what is waited for, and the name
+  // being in DNS, since a friend who asks for it too early has the miss
+  // remembered. The address itself is not tried from here: a phone usually
+  // cannot reach its own public hostname through carrier NAT, and waiting on
+  // that kept a working address from its host for twenty seconds. Nor does a
+  // slow answer swap the named tunnel for an anonymous trycloudflare one, a
+  // worse address than the one already given; only the process dying does.
   async function warmUp(): Promise<void> {
-    try {
-      await waitDns(new URL(url).hostname, WARMUP_WAIT_MS);
-      await waitReachable(url, WARMUP_WAIT_MS);
-    } catch {
-      // Slow edge or a host that cannot see itself. The tunnel stands.
-    }
+    await Promise.all([
+      waitDns(new URL(url).hostname, WARMUP_WAIT_MS).catch(() => undefined),
+      waitConnected(WARMUP_WAIT_MS),
+    ]);
+    bailIfStopped();
+    if (!(await stillUp())) throw new Error("The tunnel helper stopped as it started.");
   }
 
   // A stop that lands while the start is still deciding: the sooner the
@@ -201,12 +216,6 @@ export function createShareTunnel(deps: ShareTunnelDeps) {
       url = named.url;
       mode = "named";
       session = named;
-      // Only the process dying is fatal; that is a real failure and the
-      // quick tunnel below is the right answer to it.
-      await deps.sleep(POLL_MS);
-      if (!(await stillUp())) {
-        throw new Error("The tunnel helper stopped as it started.");
-      }
       await warmUp();
       return;
     }
