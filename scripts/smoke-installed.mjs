@@ -423,6 +423,23 @@ async function storeWorld(second) {
     stopPackaged();
     fail(`a first table did not open in the Store app's window (${clicked.status ?? clicked.error?.message})`);
   }
+  // Local AI is kept where programs from outside the package can see it
+  // (src/main/store-paths.ts): Python, pip, ComfyUI and llama-server run
+  // outside its container, and were handed a folder only the package could
+  // see, so a Store copy's ComfyUI install stopped at "Installing PyTorch".
+  // This check runs outside the package too, so it finds the folder the app
+  // named only if they can.
+  const keptAt = /\[store\] local AI is kept at (.+)/.exec(fs.existsSync(appOutput) ? fs.readFileSync(appOutput, "utf8") : "")?.[1]?.trim();
+  const packageFolder = path.join(process.env.LOCALAPPDATA ?? "", "Packages", family);
+  if (!keptAt) {
+    stopPackaged();
+    fail("the Store app did not say where it keeps local AI: it still hands programs outside the package a folder they cannot see");
+  }
+  if (!keptAt.toLowerCase().startsWith(packageFolder.toLowerCase() + "\\") || !fs.existsSync(keptAt)) {
+    stopPackaged();
+    fail(`the Store app keeps local AI at ${keptAt}, which a program outside the package cannot find under ${packageFolder}`);
+  }
+  console.log(`the Store app keeps local AI where programs outside the package find it (${keptAt})`);
 
   // A friend joins that table by its room code: the Store app, still at its
   // lobby, shares its world from the Room code card, and the installed

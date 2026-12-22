@@ -98,6 +98,7 @@ import { RESET_PHRASE, diagnosticSummary, redactHome, reportLocalAi, type AppFac
 import { saveReportFile } from "./report-save";
 import { requestReset, type ResetOutcome } from "./reset";
 import { systemSteamHost } from "./steam-host";
+import { shownOutside } from "./store-paths";
 import { addToSteam, canAddToSteam, deckOffersSteam, steamPresent, steamShortcutState, type InstallPlace } from "./steam-shortcut";
 import type { QuickTunnel } from "./tunnel";
 import type { Updater } from "./updater";
@@ -1616,7 +1617,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
         comfy: ai.comfy,
       },
       verify: await local.verify(false).catch(() => null),
-      paths: { userData: redactHome(app.getPath("userData"), home), log: redactHome(local.logFile, home) },
+      paths: { userData: redactHome(shownOutside(app.getPath("userData")), home), log: redactHome(shownOutside(local.logFile), home) },
     });
     return { text };
   });
@@ -1642,9 +1643,10 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   });
   shellIpc.handle("diag:show-logs", async () => {
     // The world's log, highlighted; the data folder itself before the
-    // world has ever written one.
-    if (fs.existsSync(local.logFile)) shell.showItemInFolder(local.logFile);
-    else await shell.openPath(app.getPath("userData"));
+    // world has ever written one. Explorer runs outside the Store package,
+    // so it is shown where the package really keeps it (store-paths.ts).
+    if (fs.existsSync(local.logFile)) shell.showItemInFolder(shownOutside(local.logFile));
+    else await shell.openPath(shownOutside(app.getPath("userData")));
   });
 
   shellIpc.handle("local-ai:scan", async (_event, gpuId: unknown) => {

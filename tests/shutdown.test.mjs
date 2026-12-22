@@ -66,6 +66,7 @@ async function setupShutdown({ argv = [], profile = "" } = {}) {
     "./ipc": { registerIpc: () => ({ shutdownShare() { shareStops++; return share.promise; } }) },
     "./servers": { LOCAL_SERVER_ID: "local", ServerStore: class { deckChoice() { return ""; } } },
     "./tunnel": { QuickTunnel: class {} },
+    "./store-paths": { sharedWithOutside: (dir) => dir },
     "./edit-menu": { wireContextMenus: () => {} },
     "./updater": {
       detectInstallKind: () => "test",
