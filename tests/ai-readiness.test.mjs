@@ -84,7 +84,9 @@ for (const service of ["text", "images"]) {
       globalThis.fetch = async () => {
         calls += 1;
         if (calls < 2) throw new Error("warming up");
-        return { status: 200, ok: true };
+        // ComfyUI's /system_stats shape: an answer that is not ComfyUI's is
+        // not taken for it (another server can hold 8188 or 8000).
+        return { status: 200, ok: true, json: async () => ({ system: {}, devices: [] }) };
       };
       const manager = service === "text" ? new LocalAiManager(dirs.ai) : new ComfyManager(dirs.images, () => {});
       if (service === "text") manager.hardware = hardware;

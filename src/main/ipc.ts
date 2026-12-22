@@ -57,7 +57,7 @@ import { connectDiscord, discordSocketPaths } from "./discord-ipc";
 import { DISCORD_APPLICATION_ID, DiscordPresence } from "./discord-presence";
 import { createLocalAssetReader } from "./local-asset-read";
 import type { LocalAiManager } from "./local-ai/manager";
-import { unwireImageAi, wireImageAi, wireTextAi } from "./local-ai/wiring";
+import { outsideComfyNote, unwireImageAi, wireImageAi, wireTextAi } from "./local-ai/wiring";
 import type { LocalServer } from "./local-server";
 import {
   deleteAccount,
@@ -1404,8 +1404,11 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     // form too; the session opens the world either way.
     const tokenExpiresAt = store.get(LOCAL_SERVER_ID)?.tokenExpiresAt ?? "";
     // An image stack removed while the world slept left it wired to a
-    // ComfyUI that is gone; unwired here, in the background.
-    if (!localAi.status().comfy.installed) void unwireImageAi(local.origin, token, localAi.comfy.origin());
+    // ComfyUI that is gone; unwired here, in the background. A ComfyUI the
+    // player runs themselves at the same address is theirs, and stays.
+    if (!localAi.status().comfy.installed && !localAi.comfy.outsideChoice()) {
+      void unwireImageAi(local.origin, token, localAi.comfy.origin());
+    }
     // The first sync can clean broker records without a token. Run again
     // after renewing the login so the world's saved publicUrl is healed; in
     // the background, since a broker that is slow to answer must not hold
@@ -1670,6 +1673,29 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     } catch (err) {
       return fail(err);
     }
+  });
+
+  // A ComfyUI the player runs themselves, offered before the app's own
+  // install (src/main/local-ai/comfy.ts, OUTSIDE_ORIGINS).
+  shellIpc.handle("local-ai:outside-comfy", async () => ({ origin: await localAi.comfy.findOutside() }));
+  shellIpc.handle("local-ai:use-outside-comfy", async () => {
+    try {
+      const origin = await localAi.comfy.useOutside();
+      const token = store.token(LOCAL_SERVER_ID);
+      const said = token && local.origin
+        ? await wireImageAi(local.origin, token, origin, "", true)
+        : `In the game's admin settings, point images at ComfyUI on ${origin} and pick one of its models.`;
+      // The model pick left to do is a next step, not a failure; only a
+      // world that could not be told is a warning.
+      const note = outsideComfyNote(origin);
+      return { ok: true, origin, note: said === note ? note : "", warning: said === note ? "" : said };
+    } catch (err) {
+      return fail(err);
+    }
+  });
+  shellIpc.handle("local-ai:show-comfy-log", async () => {
+    if (fs.existsSync(localAi.comfy.logFile)) shell.showItemInFolder(localAi.comfy.logFile);
+    else await shell.openPath(app.getPath("userData"));
   });
 
   shellIpc.handle("local-ai:install-comfy", async () => {

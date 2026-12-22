@@ -262,6 +262,10 @@ function localAiStatusCard(status: LocalAiStatus | null): HTMLElement | null {
   head.append(grow);
   card.append(head);
   const actions = el("div", "actions");
+  if (status.comfy.installed && status.comfy.error) {
+    const log = comfyLogButton();
+    if (log) actions.append(log);
+  }
   if (status.installedTierId && !status.running && !status.busy) {
     actions.append(
       button("secondary", "Start the story AI", (btn) => {
@@ -465,16 +469,74 @@ async function enterLocalWorld(): Promise<void> {
 
 // Success with a caveat: something installed fine but its settings PATCH
 // failed. One screen, one Continue, no pretending it fully worked.
-function renderWarning(warning: string): void {
+function renderWarning(warning: string, title = "Installed, with one loose end", tone: "error" | "hint" = "error"): void {
   state.screenName = "local-ai-warning";
-  const card = formCard(el("p", "error", warning));
+  const card = formCard(el("p", tone, warning));
   const cont = button("primary", "Continue", () => void enterLocalWorld(), "play");
   cont.classList.add("block");
   card.append(cont);
-  show("narrow", intro("Installed, with one loose end", ""), card);
+  show("narrow", intro(title, ""), card);
 }
 
+// Opens the folder with comfy.log selected, which every image install and
+// start error names: without it the file sat several folders deep in the
+// app's data, and a player could not find it to report the failure.
+function comfyLogButton(): HTMLElement | null {
+  const reveal = window.odm.showComfyLog;
+  return reveal ? button("secondary", "Show comfy.log", () => void reveal(), "scroll") : null;
+}
+
+// Asks first whether a ComfyUI the player runs themselves answers: then the
+// world paints with theirs, and the app's 15 GB install, which would only be
+// shadowed by it (and failed on their Python for one player), is not offered.
 function renderComfyOffer(warning: string): void {
+  const from = state.screenName;
+  const probe = window.odm.localAiOutsideComfy?.().catch(() => ({ origin: null })) ?? Promise.resolve({ origin: null });
+  void probe.then(({ origin }) => {
+    if (state.screenName !== from) return;
+    if (origin) renderOutsideComfyOffer(origin, warning);
+    else renderComfyInstallOffer(warning);
+  });
+}
+
+function renderOutsideComfyOffer(origin: string, warning: string): void {
+  state.screenName = "local-ai-comfy";
+  const choices = el("div", "choices");
+  const use = choice(
+    "image",
+    "Use the ComfyUI already running here",
+    `Nothing to download. The world paints with yours at ${origin}, using the models you already have.`,
+    () => void useOutsideComfy(),
+  );
+  use.querySelector(".title")?.append(el("span", "tag", "suggested"));
+  choices.append(
+    use,
+    choice("play", "Skip for now", "Play with the story model only. You can add images later.", () =>
+      void enterLocalWorld(),
+    ),
+  );
+  show(
+    "mid",
+    intro(
+      "Paint with your ComfyUI?",
+      "A ComfyUI is already running on this computer. The world can paint scene art with it, free and private. You pick which of its models paints in the game's admin settings, under Images.",
+    ),
+    warning ? el("p", "error", warning) : null,
+    choices,
+  );
+}
+
+async function useOutsideComfy(): Promise<void> {
+  const use = window.odm.localAiUseOutsideComfy;
+  if (!use) return;
+  const result = await use();
+  if (!result.ok) renderComfyOffer(result.error);
+  else if (result.warning) renderWarning(result.warning, "Pictures come from your ComfyUI");
+  else if (result.note) renderWarning(result.note, "Pictures come from your ComfyUI", "hint");
+  else void enterLocalWorld();
+}
+
+function renderComfyInstallOffer(warning: string): void {
   state.screenName = "local-ai-comfy";
   const choices = el("div", "choices");
   choices.append(
@@ -536,7 +598,7 @@ function renderComfyInstall(): void {
         "narrow",
         backLink("Back", () => renderComfyOffer("")),
         intro("Setting up image generation", ""),
-        formCard(el("p", "error", result.error)),
+        formCard(el("p", "error", result.error), comfyLogButton()),
       );
       return;
     }

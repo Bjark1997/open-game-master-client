@@ -51,6 +51,12 @@ export function imageAiPatch(comfyUrl: string, checkpoint: string, external: boo
   };
 }
 
+// What is left to do once the world paints with a ComfyUI the app did not
+// start: that one never has the app's checkpoint, so a model is picked.
+export function outsideComfyNote(comfyUrl: string): string {
+  return `The world paints with the ComfyUI already running at ${comfyUrl}. Pick one of its models in the game's admin settings, under Images.`;
+}
+
 export async function wireImageAi(
   origin: string,
   token: string,
@@ -60,13 +66,11 @@ export async function wireImageAi(
 ): Promise<string> {
   try {
     await patchAdminSettings(origin, token, imageAiPatch(comfyUrl, checkpoint, external));
-    return external
-      ? "Another ComfyUI already answers on this computer, so the world paints with that one. Pick one of its models in the game's admin settings, under Images."
-      : "";
+    return external ? outsideComfyNote(comfyUrl) : "";
   } catch (err) {
     return (
-      `Image generation installed and works, but updating the world's image settings failed: ${reason(err)} ` +
-      `In the game's admin settings, point images at ComfyUI on ${comfyUrl}.`
+      `${external ? "Updating" : "Image generation installed and works, but updating"} the world's image settings failed: ${reason(err)} ` +
+      `In the game's admin settings, point images at ComfyUI on ${comfyUrl}${external ? " and pick one of its models" : ""}.`
     );
   }
 }

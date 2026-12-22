@@ -69,6 +69,9 @@ const bridge: OdmBridge = {
   localAiScan: (gpuId?: string) => ipcRenderer.invoke("local-ai:scan", typeof gpuId === "string" ? gpuId : undefined),
   localAiInstall: (tierId: string) => ipcRenderer.invoke("local-ai:install", tierId),
   localAiInstallComfy: () => ipcRenderer.invoke("local-ai:install-comfy"),
+  localAiOutsideComfy: () => ipcRenderer.invoke("local-ai:outside-comfy"),
+  localAiUseOutsideComfy: () => ipcRenderer.invoke("local-ai:use-outside-comfy"),
+  showComfyLog: () => ipcRenderer.invoke("local-ai:show-comfy-log"),
   localAiUninstall: (component: "text" | "images") =>
     ipcRenderer.invoke("local-ai:uninstall", component),
   localAiStatus: () => ipcRenderer.invoke("local-ai:status"),
