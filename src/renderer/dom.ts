@@ -133,10 +133,25 @@ export function spinner(big = false): HTMLElement {
   return wrap;
 }
 
-// The app's mark: the gold d20 of the app icon, the same file the server's
-// pages use (it ships beside the game sheet as game/ui-art/d20-mark.svg).
-export function brandMark(big = false): HTMLImageElement {
-  const img = el("img", big ? "brand-mark big" : "brand-mark");
+// The app's mark: the gold d20 of the app icon. Large, it is the file the
+// server's pages use (it ships beside the game sheet as
+// game/ui-art/d20-mark.svg). In the top row that drawing's figures are a few
+// pixels tall and blur, so the row wears the server's small mark (its
+// src/components/D20Mark.tsx, the same paths): fewer, heavier lines, in the
+// theme's gold.
+export function brandMark(big = false): Element {
+  if (!big) {
+    const wrap = el("span");
+    wrap.innerHTML =
+      '<svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">' +
+      '<path d="M24 3 L42.5 13.5 V34.5 L24 45 L5.5 34.5 V13.5 Z" stroke-width="3.2" fill="currentColor" fill-opacity="0.12"/>' +
+      '<path d="M24 3 V9 M42.5 13.5 L39.5 15 M5.5 13.5 L8.5 15 M5.5 34.5 L15 34 M42.5 34.5 L33 34 M24 45 V39.5" stroke-width="2.2"/>' +
+      '<path d="M13.6 19.4 C13.6 15.4 21.6 15 21.6 20 C21.6 23.4 13.6 27.6 13.6 32 H22" stroke-width="3.4"/>' +
+      '<path d="M30.6 16.4 C27.4 16.4 26.4 20 26.4 24.3 C26.4 28.6 27.4 32.2 30.6 32.2 C33.8 32.2 34.8 28.6 34.8 24.3 C34.8 20 33.8 16.4 30.6 16.4 Z" stroke-width="3.4"/>' +
+      "</svg>";
+    return wrap.firstElementChild!;
+  }
+  const img = el("img", "brand-mark big");
   img.src = "./game/ui-art/d20-mark.svg";
   img.alt = "";
   img.draggable = false;

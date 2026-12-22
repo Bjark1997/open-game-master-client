@@ -161,7 +161,13 @@
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
+/* The build keeps every font size at 12px or more (the server's
+   scripts/lib/font-rem.mjs). These two say a smaller one on purpose, as the
+   server's globals.css does: a label in tracked capitals, and a mark on a
+   badge. A sentence takes neither. */
 :root {
+  --text-caps: 0.6875rem;
+  --text-mark: 0.5625rem;
   --night-950: var(--theme-night-stone-950, #0d0b1c);
   --night-900: var(--theme-night-stone-900, #151229);
   --night-800: var(--theme-night-stone-800, #211b3a);
@@ -363,6 +369,7 @@ html[data-backdrop="covered"] .ambient-dust { display: none; }
 .brand.link:hover .wordmark,
 .brand.link:focus-visible .wordmark { color: var(--gold-200); text-shadow: 0 0 14px color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 35%, transparent); }
 .brand-mark {
+  color: var(--gold-400);
   width: 34px;
   height: 34px;
   flex-shrink: 0;
@@ -371,6 +378,11 @@ html[data-backdrop="covered"] .ambient-dust { display: none; }
   transition: transform 260ms var(--ease-snap);
 }
 .brand.link:hover .brand-mark { transform: rotate(-6deg) scale(1.06); }
+/* The die rolls while a screen loads, as in the server's own header. */
+body:has(.page-skeleton) .brand .brand-mark { animation: brand-mark-wait 1.6s var(--ease-settle) infinite; }
+@keyframes brand-mark-wait { 0% { transform: rotate(0deg); } 70%, 100% { transform: rotate(360deg); } }
+html[data-effects="low"] .brand .brand-mark { animation: none; }
+@media (prefers-reduced-motion: reduce) { .brand .brand-mark { animation: none; } }
 /* The d20 is gold lines only: by day a thin dark rim and a soft shadow keep
    it from melting into parchment (the server's headers do the same). */
 html[data-theme="light"] .brand-mark {
@@ -401,7 +413,7 @@ html[data-theme="light"] .brand-mark.big {
   text-overflow: ellipsis;
   transition: color 150ms var(--ease-snap), text-shadow 260ms var(--ease-snap);
 }
-@media (max-width: 639px) { .wordmark { font-size: 10.5px; letter-spacing: 0.2em; } }
+@media (max-width: 639px) { .wordmark { font-size: var(--text-caps); letter-spacing: 0.2em; } }
 /* Phones: the book carries the brand beside the language picker and the
    instruments. With the picker there, a 412px phone cut the wordmark to
    "OPEN GAM...", so it gives way below 480px rather than being cut. */
@@ -479,7 +491,7 @@ h3:where(:not(.game-root *)) { font-size: 1rem; }
 .eyebrow:where(:not(.game-root *)) {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--text-caps);
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--gold-400);
@@ -856,7 +868,7 @@ html[data-theme="light"] .screen.title {
   gap: 0.3rem;
   width: 64px;
   padding: 0;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   cursor: pointer;

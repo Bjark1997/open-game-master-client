@@ -87,6 +87,8 @@ test("scopePrelude keeps the reader's display choices on <html>", () => {
   // Server 0.47.0: Reading font and Motion live on <html>. Left to nest,
   // Plain asked the game root for data-lettering and never took.
   assert.equal(scopePrelude('html[data-lettering="plain"] body'), 'html[data-lettering="plain"] &');
+  // So does large text, which folds the table's header.
+  assert.equal(scopePrelude('html[data-text-size="large"] .cine-stage'), 'html[data-text-size="large"] & .cine-stage');
   assert.equal(scopePrelude('html[data-reduced-motion="reduce"] .x'), 'html[data-reduced-motion="reduce"] & .x');
 });
 

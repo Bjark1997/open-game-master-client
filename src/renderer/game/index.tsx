@@ -15,7 +15,7 @@ import { ThemePanelHost } from "@/components/ThemePanelHost";
 import { PageSkeleton, type SkeletonKind } from "@/components/PageSkeleton";
 import { HostClient, type HostSession } from "../api/host.js";
 import { GameRouter, matchRoute } from "./router.js";
-import { setNavigation } from "./shims/next-navigation.js";
+import { clearNavigation, setNavigation } from "./shims/next-navigation.js";
 import { resolvedParams } from "./params.js";
 import { installLocalAssets, installRuntime, installThemeArt, uninstallRuntime } from "./runtime.js";
 import { installAutoFocus } from "./autofocus.js";
@@ -347,6 +347,7 @@ export function mountGame(root: HTMLElement, options: GameOptions): GameMount {
       // A panel left open when the screens close would open again over the
       // next world's first screen.
       setThemePanelOpen(false);
+      clearNavigation(router);
       uninstallRuntime();
     },
   };

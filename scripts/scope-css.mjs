@@ -146,7 +146,7 @@ export function splitDeclarations(body) {
 // data-lettering: the server's `html[data-lettering="plain"] body` must stay
 // a rule about <html>, or Plain asks the game root for an attribute it never
 // carries.
-const ATTRIBUTE = String.raw`\[data-(?:theme|effects|appearance|reduced-motion|lettering)[^\]]*\]`;
+const ATTRIBUTE = String.raw`\[data-(?:theme|effects|appearance|reduced-motion|lettering|text-size)[^\]]*\]`;
 const DOCUMENT_ATTRIBUTE = new RegExp(String.raw`^(html|:root)?((?:${ATTRIBUTE}|:not\(${ATTRIBUTE}\))+)(?=$|[\s>+~:.#[])`);
 // ":where([data-appearance])": the themes' material defaults, kept at zero
 // specificity so every theme's own values win over them.

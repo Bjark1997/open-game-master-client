@@ -959,6 +959,16 @@ function joinPanel(): { panel: HTMLElement; focus: () => void } {
   return { panel, focus };
 }
 
+// A page of the host the home screen's menu opens on, asked for from another
+// of the app's screens (a link in Settings). With no host yet, the way to add
+// one.
+export function openOnPrimaryHost(path: string): void {
+  const feed = reconcileLocal(state.feed ?? EMPTY_FEED, state.local);
+  const primary = pickPrimaryHost(feed, pickContinueCampaign(feed, localWakes()), preferredHost());
+  if (primary) openHost(primary, path, null);
+  else renderAdd("");
+}
+
 export function renderHome(): void {
   state.screenName = "home";
   const feed = reconcileLocal(state.feed ?? EMPTY_FEED, state.local);
