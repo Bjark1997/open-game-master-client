@@ -50,7 +50,19 @@
       "expires": "2027-01-15"
     },
     {
+      "advisory": "GHSA-9239-v992-p74f",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 to 2026-12-05, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
+      "expires": "2027-01-15"
+    },
+    {
       "advisory": "GHSA-98v3-7xjr-fg83",
+      "package": "tar",
+      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
+      "expires": "2027-01-15"
+    },
+    {
+      "advisory": "GHSA-9hmx-4f52-v64x",
       "package": "tar",
       "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
       "expires": "2027-01-15"
@@ -110,6 +122,12 @@
       "expires": "2027-01-15"
     },
     {
+      "advisory": "GHSA-rwwr-mcmf-whxp",
+      "package": "plist",
+      "reason": "Published 2026-12-21: uncontrolled recursion in plist's binary property-list parser, fixed in plist 5.0.1, a new major that electron-builder's signing tools (@electron/osx-sign, @electron/universal, app-builder-lib) and Capacitor's CLI (native-run) do not accept yet. Every plist in the desktop and mobile lockfiles is a development dependency of those build tools: it reads the property lists this repository writes while a release is built, never a file from a user or the network, and no copy ships inside an app.",
+      "expires": "2027-01-15"
+    },
+    {
       "advisory": "GHSA-wpwg-r92p-fjjh",
       "package": "tar",
       "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
@@ -119,18 +137,6 @@
       "advisory": "GHSA-xm6h-2993-3ch9",
       "package": "tar",
       "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
-      "expires": "2027-01-15"
-    },
-    {
-      "advisory": "GHSA-9hmx-4f52-v64x",
-      "package": "tar",
-      "reason": "One of the node-tar advisories published 2026-12-01 and 2026-12-02, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
-      "expires": "2027-01-15"
-    },
-    {
-      "advisory": "GHSA-9239-v992-p74f",
-      "package": "tar",
-      "reason": "One of the node-tar advisories published 2026-12-01 to 2026-12-05, every one fixed only in tar 8.0.0, a new major that none of the tools here accepts yet. Every tar in the desktop and mobile lockfiles is a development dependency of the build tools (electron-builder's app-builder-lib and node-gyp on the desktop, @capacitor/cli on the phone), which unpack only what they fetch from their own publishers on the release machine (Electron's headers, electron-builder's checksummed toolsets, Capacitor's templates); no app ships tar and no player's archive reaches it. The server repository accepts the same advisories until the same date. Looked at again 2026-12-16: an override to tar 8.1.9 broke the release build, since node-gyp (under @electron/rebuild) cannot unpack Electron's headers through tar 8's rewritten reader (release.yml dry run, payload job), so these stay until node-gyp, electron-builder and @capacitor/cli take tar 8.",
       "expires": "2027-01-15"
     }
   ]
