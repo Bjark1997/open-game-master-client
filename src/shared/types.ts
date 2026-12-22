@@ -441,11 +441,6 @@ export interface HomeGlance {
   // Absolute on the host, under /generated (behind the login), or null.
   sceneImage: string | null;
   faces: HomeGlanceFace[];
-  // The table's newest session recap (server 0.49 and up): its number,
-  // whether this account has read it (the slot says "Recap ready"), and its
-  // "Where we left off", which the recap panel prefers to the last line
-  // spoken. Absent from a host without recaps.
-  sessionRecap?: { number: number; unread: boolean; leftOff: string };
   // Between sessions, and when the table meets next (server issue 586):
   // the slot says "between sessions" and the date rather than "active" all
   // week. Absent from a host without sessions.
