@@ -16,6 +16,7 @@ import {
 import { HostClient } from "./api/host.js";
 import { shellButton as button, chip, copyText, el, icon, input, shellElement, spinner } from "./dom.js";
 import type { IconName } from "./dom.js";
+import { forgetSavedPictures } from "./game/object-urls.js";
 import { isGameShowing, mountAppearance, mountDeviceSettings } from "./game-screen.js";
 import { offlineToggle, renderHome } from "./home.js";
 import { GUIDE_URL, renderHelp } from "./help.js";
@@ -628,7 +629,7 @@ async function clearCachedFiles(): Promise<void> {
   const clear = window.odm.clearCaches;
   if (!clear || trouble.busy) return;
   setTrouble({ kind: "working", what: "Clearing cached files" }, true);
-  const result = await clear();
+  const [result] = await Promise.all([clear(), forgetSavedPictures()]);
   setTrouble(
     result.ok
       ? { kind: "done", text: "Cached files cleared." }

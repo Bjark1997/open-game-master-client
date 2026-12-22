@@ -111,11 +111,10 @@ export class HostClient {
     return body as T;
   }
 
-  // A file behind the host's login (uploads, generated art) as an object
-  // URL for an <img> or <audio>, with its size so a cache can budget bytes;
-  // the caller revokes it when done. The path may carry a query (a sized
-  // variant such as "?w=256"); it goes to the host untouched.
-  async blobUrl(path: string): Promise<{ url: string; bytes: number }> {
+  // A file behind the host's login (uploads, generated art). `lasting` is the
+  // host's word that what is at this path never changes. The path may carry a
+  // query (a sized variant such as "?w=256"); it goes to the host untouched.
+  async file(path: string): Promise<{ blob: Blob; lasting: boolean }> {
     // cache: "reload" goes to the network and replaces whatever the WebView
     // had stored. The same picture may already sit in its HTTP cache from a
     // request that carried no Origin (the web view fallback shows the host's
@@ -124,8 +123,8 @@ export class HostClient {
     // "Vary: Origin" on the way, the cache then answers this cross-origin
     // fetch with the header-less copy, and the fetch is blocked by CORS.
     // Generated pictures are served "immutable" for a year, so without this
-    // they stayed broken in the apps for a year. The object URL cache above
-    // this call keeps one download per picture per app session.
+    // they stayed broken in the apps for a year. What keeps a picture from
+    // being downloaded twice is above this call (game/object-urls.ts).
     const res = await fetch(`${this.origin}${path}`, {
       headers: this.headers(),
       cache: "reload",
@@ -136,11 +135,7 @@ export class HostClient {
       throw new HostError(`${this.origin} answered ${res.status}.`, res.status);
     }
     const blob = new Blob(await readCapped(res, FILE_MAX_BYTES), { type: res.headers.get("content-type") ?? "" });
-    return { url: URL.createObjectURL(blob), bytes: blob.size };
-  }
-
-  async objectUrl(path: string): Promise<string> {
-    return (await this.blobUrl(path)).url;
+    return { blob, lasting: /\bimmutable\b/i.test(res.headers.get("cache-control") ?? "") };
   }
 
   // The campaign's event stream. Reconnects with the last event id after a
