@@ -225,7 +225,17 @@ function parseGlance(raw: unknown, origin: string): HomeGlance | null {
     sceneImage: absoluteUrl(str(glance.sceneImage), origin),
     faces,
     ...sessionOf(glance.session),
+    ...recapOf(glance.sessionRecap),
   };
+}
+
+// The newest session recap, only when the host sends one.
+function recapOf(raw: unknown): { sessionRecap?: { number: number; unread: boolean; leftOff: string } } {
+  if (!raw || typeof raw !== "object") return {};
+  const value = raw as { number?: unknown; unread?: unknown; leftOff?: unknown };
+  const number = num(value.number);
+  if (number <= 0) return {};
+  return { sessionRecap: { number, unread: value.unread === true, leftOff: str(value.leftOff).trim() } };
 }
 
 // Between sessions and the next meeting (server issue 586), only when the
