@@ -4,7 +4,7 @@ import {
   CapacitorBarcodeScanner,
   CapacitorBarcodeScannerTypeHint,
 } from "@capacitor/barcode-scanner";
-import { CapacitorCookies, CapacitorHttp } from "@capacitor/core";
+import { CapacitorCookies, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
@@ -23,6 +23,7 @@ import { fetchCover, fetchIncoming, OdmDownload, renameIncoming, sweepCovers } f
 import { createShortCache, createTransitionDebounce } from "./throttle";
 import { createIdleStopper, IDLE_STOP_GRACE_MS } from "./world-idle";
 import { createAndroidOfferNotices } from "./offer-notices";
+import { createShareIn, type ShareInPlugin } from "./share-in-core";
 import {
   createLocalWorld,
   LocalWorld,
@@ -416,6 +417,14 @@ void LocalNotifications.addListener("localNotificationActionPerformed", (action)
   if (listeners.size) emit(event);
   else heldEvent = event;
 });
+
+// ---------- recordings shared to the app ----------
+// "Share to Open Game Master" from a voice recorder: the native side copies
+// the files in (SharedRecordings.java), the shell UI asks which campaign
+// they are for (src/renderer/share-in.ts), and the table's Add a session
+// dialog reads them a piece at a time.
+const OdmShareIn = registerPlugin<ShareInPlugin>("OdmShareIn");
+const shareIn = createShareIn(OdmShareIn, (batch) => emit({ kind: "shared-recordings", batch }));
 
 // ---------- Bluetooth dice (Web Bluetooth bridge for the game webview) ----------
 
@@ -1588,6 +1597,11 @@ function androidAppFacts(version: string): AppFacts {
 
 const bridge: OdmBridge = {
   platform: "android",
+  sharedRecordings: {
+    pending: () => shareIn.pending(),
+    read: (batchId, index, offset, length) => shareIn.read(batchId, index, offset, length),
+    release: (batchId) => shareIn.release(batchId),
+  },
   // What the phone can draw (docs/vtt-parity-implementation-plan.md 18.2,
   // phase 16): under 4 GB the server screens start with effects low.
   deviceClass: (navigator as { deviceMemory?: number }).deviceMemory !== undefined && (navigator as { deviceMemory?: number }).deviceMemory! < 4 ? "low" : "standard",

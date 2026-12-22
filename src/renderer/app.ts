@@ -21,6 +21,7 @@ import { aiProgress, renderLocalAi } from "./local-ai.js";
 import { openOffer } from "./offer-open.js";
 import { renderAdd, renderAuth } from "./servers.js";
 import { escapeInGame, gameBack, isGameShowing, preloadGame, tryOpenNative } from "./game-screen.js";
+import { checkPendingShare, closeShareSheet, isShareSheetOpen, resumeShareIfWaiting, showShare } from "./share-in.js";
 import { renderSettings, worldTransferPhase } from "./settings.js";
 import { refresh, refreshFeed, state, tunnelWatchers } from "./state.js";
 import { closeSteamOffer, isSteamOfferOpen, maybeOfferSteam } from "./steam.js";
@@ -49,6 +50,7 @@ function rerenderHome(): void {
 // atRoot decides what back means.
 function goBack(layersOnly: boolean, atRoot: () => void, escapeGame = false): void {
   if (isTourActive()) endTour();
+  else if (closeShareSheet()) return;
   else if (isUpdatePopupOpen()) closeUpdatePopup();
   else if (isSteamOfferOpen()) closeSteamOffer();
   else if (isDrawerOpen()) closeDrawer();
@@ -87,6 +89,11 @@ window.odm.onEvent((event) => {
   } else if (event.kind === "home-feed") {
     state.feed = event.feed;
     rerenderHome();
+    // Back from a sign-in the share sheet asked for: the sheet again.
+    resumeShareIfWaiting();
+  } else if (event.kind === "shared-recordings") {
+    // A recording shared to the app: which campaign is it for?
+    showShare(event.batch);
   } else if (event.kind === "local-ai-progress") {
     const installing =
       state.screenName === "local-ai-install" || state.screenName === "local-ai-comfy-install";
@@ -224,11 +231,11 @@ document.addEventListener(
   (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     if (event.target instanceof Element && event.target.closest("[role='menu']")) return;
-    if (closeOverlay()) {
+    if (closeOverlay() || closeShareSheet()) {
       event.preventDefault();
       return;
     }
-    if (isTourActive() || isUpdatePopupOpen() || isSteamOfferOpen() || isDrawerOpen()) return;
+    if (isShareSheetOpen() || isTourActive() || isUpdatePopupOpen() || isSteamOfferOpen() || isDrawerOpen()) return;
     if (isGameShowing() || state.screenName === "home") return;
     const field = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("input, textarea, select, [contenteditable]") : null;
     if (field) {
@@ -313,6 +320,9 @@ void refresh().then(async () => {
   }
   renderHome();
   void refreshFeed();
+  // A recording shared to the app before this page listened (the share
+  // that started it, or one still waiting from a run Android ended).
+  void checkPendingShare();
   maybeStartAppTour();
   maybeOfferSteam();
   // Once the home screen is up, the game bundle loads in the background so

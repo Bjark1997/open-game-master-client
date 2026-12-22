@@ -1,5 +1,6 @@
 package com.opendungeonmaster.app;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.ViewGroup;
@@ -35,7 +36,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DownloadPlugin.class);
         registerPlugin(DictationPlugin.class);
         registerPlugin(SecretStorePlugin.class);
+        registerPlugin(ShareInPlugin.class);
         super.onCreate(savedInstanceState);
+        // A recording shared to the app (Share in a voice recorder) that
+        // started it; one shared while it runs arrives in onNewIntent.
+        SharedRecordings.receive(this, getIntent());
         // Why Android ended the app last time, into the world's log for
         // Troubleshooting. Off the main thread: it reads and writes files.
         WorldRuntime runtime = WorldRuntime.get(this);
@@ -58,6 +63,12 @@ public class MainActivity extends BridgeActivity {
             view.setLayoutParams(margins);
             return WindowInsetsCompat.CONSUMED;
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        SharedRecordings.receive(this, intent);
     }
 
     // A world the player runs alone shows no notification while they look

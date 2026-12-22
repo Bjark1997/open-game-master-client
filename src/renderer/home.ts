@@ -99,7 +99,7 @@ function hostName(host: HomeHost): string {
 // Every door into a host goes through here: the device world starts if it
 // sleeps, a server connects with its remembered session. path is the page
 // to land on ("" for the root).
-function openHost(host: HomeHost, path: string, btn: HTMLButtonElement | null): void {
+export function openHost(host: HomeHost, path: string, btn: HTMLButtonElement | null): void {
   if (host.kind === "local") {
     void playLocal(btn, path);
     return;
@@ -168,6 +168,11 @@ function pictureSources(campaign: HomeCampaign, scene: boolean): PictureSource[]
   if (plate) out.push({ kind: "plain", url: plate });
   else if (campaign.placeholderUrl) out.push({ kind: "plain", url: campaign.placeholderUrl });
   return out;
+}
+
+// A campaign's cover for another screen (the share sheet's choices).
+export function campaignPicture(hostId: string, campaign: HomeCampaign, paint: (src: string) => void): void {
+  resolvePicture(hostId, pictureSources(campaign, false), paint);
 }
 
 // Tries a picture's sources in order and hands the first that loads to
