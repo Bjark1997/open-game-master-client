@@ -1796,8 +1796,10 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
     }
   });
   shellIpc.handle("local-ai:show-comfy-log", async () => {
+    // Before any log is written the data folder is shown, and in the Store
+    // package Explorer finds it only by where it really is (store-paths.ts).
     if (fs.existsSync(localAi.comfy.logFile)) shell.showItemInFolder(localAi.comfy.logFile);
-    else await shell.openPath(app.getPath("userData"));
+    else await shell.openPath(shownOutside(app.getPath("userData")));
   });
 
   shellIpc.handle("local-ai:install-comfy", async () => {
