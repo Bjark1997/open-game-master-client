@@ -44,7 +44,7 @@ export interface AndroidHomeFeedDeps {
   now?(): string;
   // Supplied by the bridge (it owns the probe and the broker calls): where a
   // quiet host is now, or "". The saved entry is moved as a side effect.
-  relocate?(input: HostInput): Promise<string>;
+  relocate?(input: HostInput, silent: boolean): Promise<string>;
 }
 
 export function createAndroidHomeFeed(deps: AndroidHomeFeedDeps): HomeFeedController {

@@ -90,7 +90,7 @@ window.odm.onEvent((event) => {
     state.feed = event.feed;
     rerenderHome();
     // Back from a sign-in the share sheet asked for: the sheet again.
-    resumeShareIfWaiting();
+    if (!event.partial) resumeShareIfWaiting();
   } else if (event.kind === "shared-recordings") {
     // A recording shared to the app: which campaign is it for?
     showShare(event.batch);

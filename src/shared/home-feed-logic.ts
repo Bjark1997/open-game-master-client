@@ -447,6 +447,10 @@ export function orderHosts<T extends { kind: HomeHost["kind"]; lastUsedAt: strin
   });
 }
 
+// Hosts that answer within this of each other are shown together, so a home
+// whose hosts are all quick is drawn once.
+const PARTIAL_FEED_MS = 50;
+
 export interface HomeFeedDeps {
   // Every host including the local one, in any order.
   hosts(): Promise<HostInput[]>;
@@ -460,12 +464,15 @@ export interface HomeFeedDeps {
   // when it cannot be found. A world one of the apps hosts answers at a new
   // address every time its host shares it again, and a host shown offline is
   // not even tappable, so without this the player has no way back in at all.
-  // Optional so a shell that has no registry to move can leave it out.
-  relocate?(input: HostInput): Promise<string>;
+  // Optional so a shell that has no registry to move can leave it out. silent:
+  // the address on file has just been asked and gave no answer at all.
+  relocate?(input: HostInput, silent: boolean): Promise<string>;
 }
 
 export interface HomeFeedController {
   // Asks every host in parallel, updates the cache, pushes a home-feed event.
+  // While a slow host is still being waited for, what the others answered goes
+  // out ahead of it as partial home-feed events.
   refresh(): Promise<HomeFeed>;
   // The last refresh of this run, or the persisted cache before one exists
   // (refreshedAt is "" then).
@@ -494,8 +501,28 @@ export function createHomeFeed(deps: HomeFeedDeps): HomeFeedController {
       deps.localStatus(),
       deps.loadCache(),
     ]);
+    const ordered = orderHosts(inputs);
+    // One host that answers nothing takes seconds to give up on, and the
+    // others are not kept waiting for it: each is shown as it answers, beside
+    // the rest as they last stood.
+    const shown = ordered.map((input) => {
+      const skipped = input.kind === "local" ? localOutcome(local) : null;
+      const before = skipped ? undefined : last?.hosts.find((host) => host.id === input.id);
+      return before
+        ? { ...before, name: input.name, origin: input.origin, username: input.username }
+        : hostFromCache(input, cache[input.id] ?? null, skipped?.status);
+    });
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const answered = (index: number, host: HomeHost): HomeHost => {
+      shown[index] = host;
+      timer ??= setTimeout(() => {
+        timer = null;
+        deps.emit({ kind: "home-feed", feed: { hosts: [...shown], refreshedAt: last?.refreshedAt ?? "" }, partial: true });
+      }, PARTIAL_FEED_MS);
+      return host;
+    };
     const hosts = await Promise.all(
-      orderHosts(inputs).map(async (input) => {
+      ordered.map(async (input, index) => {
         let current = input;
         let outcome = await outcomeFor(current, local);
         // No answer at the address on file, or an answer that is not this
@@ -511,15 +538,17 @@ export function createHomeFeed(deps: HomeFeedDeps): HomeFeedController {
             outcome.status !== 403 &&
             (outcome.status < 200 || outcome.status >= 300));
         if (gone && deps.relocate) {
-          const moved = await deps.relocate(current).catch(() => "");
+          const moved = await deps.relocate(current, outcome.kind === "failed").catch(() => "");
           if (moved && moved !== current.origin) {
             current = { ...current, origin: moved };
             outcome = await outcomeFor(current, local);
           }
         }
-        return resolveHost(current, outcome, cache[current.id] ?? null, now);
+        return answered(index, resolveHost(current, outcome, cache[current.id] ?? null, now));
       }),
-    );
+    ).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
     // Rewriting the whole record also drops hosts the player has removed.
     const next: HomeCache = {};
     for (const host of hosts) next[host.id] = cacheEntryFor(host);

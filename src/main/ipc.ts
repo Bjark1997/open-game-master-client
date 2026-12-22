@@ -208,12 +208,13 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   // host shares it again. Asks the broker's table registry where this world's
   // room codes point now and moves the entry there, but only to an address
   // whose world proves it is the same one (src/shared/relocate.ts).
-  const relocate = async (entry: StoredServer): Promise<StoredServer> => {
+  const relocate = async (entry: StoredServer, silent = false): Promise<StoredServer> => {
     const result = await relocateWorld(
       {
         origin: entry.origin,
         instanceId: entry.instanceId ?? "",
         codes: store.tableCodesFor(entry.id),
+        silent,
       },
       {
         probe: (origin) => probeServer(origin).catch(() => null),
@@ -227,11 +228,11 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   // The home screen's half of the same idea. A host that has gone quiet is
   // looked for before it is drawn as offline, because an offline tile is not
   // tappable: without this the player never reaches the connect path above.
-  const relocateHost = async (input: HostInput): Promise<string> => {
+  const relocateHost = async (input: HostInput, silent: boolean): Promise<string> => {
     if (input.kind === "local" || input.id === LOCAL_SERVER_ID) return "";
     const entry = store.get(input.id);
     if (!entry) return "";
-    const moved = await relocate(entry);
+    const moved = await relocate(entry, silent && entry.origin === input.origin);
     return moved.origin === input.origin ? "" : moved.origin;
   };
 
@@ -618,7 +619,7 @@ export function registerIpc(ctx: ShellContext): ShellIpc {
   const prepareRemote = (id: string) => prepareRemoteConnection(id, {
     store,
     probe: probeServer,
-    relocate,
+    relocate: (entry) => relocate(entry),
     sessionState,
     login: loginForToken,
   });

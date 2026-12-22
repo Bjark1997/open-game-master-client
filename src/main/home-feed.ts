@@ -55,7 +55,7 @@ export interface DesktopHomeFeedDeps {
   now?(): string;
   // Supplied by the shell (it owns the probe and the broker calls): where a
   // quiet host is now, or "". The registry entry is moved as a side effect.
-  relocate?(input: HostInput): Promise<string>;
+  relocate?(input: HostInput, silent: boolean): Promise<string>;
 }
 
 export function createDesktopHomeFeed(deps: DesktopHomeFeedDeps): HomeFeedController {
