@@ -5,6 +5,7 @@
 // the GM's errand, so it waits for nothing but the copy.
 import {
   LAST_SHARE_KEY,
+  SHARE_DONE_KEY,
   batchProblem,
   emptyWords,
   feedCandidates,
@@ -12,6 +13,7 @@ import {
   onlyChoice,
   orderChoices,
   probeAnswer,
+  shareBroughtIn,
   shareExplainer,
   shareHeading,
   shareKey,
@@ -73,10 +75,35 @@ export function closeShareSheet(): boolean {
   return true;
 }
 
-// Called on start, and when the shell comes back from a sign-in.
+function readDone(): string {
+  try {
+    return localStorage.getItem(SHARE_DONE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveDone(batchId: string): void {
+  try {
+    if (batchId) localStorage.setItem(SHARE_DONE_KEY, batchId);
+    else localStorage.removeItem(SHARE_DONE_KEY);
+  } catch {
+    // Not remembered: the share is offered once more at the next start.
+  }
+}
+
+// Called on start, and when the shell comes back from a sign-in. A share the
+// table already read whole is in: its copy is let go instead of offered
+// again (one cut off before its end still is, to carry on).
 export async function checkPendingShare(): Promise<void> {
   const pending = await window.odm.sharedRecordings?.pending().catch(() => null);
-  if (pending) showShare(pending);
+  if (!pending) return;
+  if (shareBroughtIn(pending.id, readDone())) {
+    saveDone("");
+    void window.odm.sharedRecordings?.release(pending.id);
+    return;
+  }
+  showShare(pending);
 }
 
 export function resumeShareIfWaiting(): void {
@@ -185,7 +212,8 @@ function go(choice: ShareChoice): void {
   if (!batch) return;
   const read = window.odm.sharedRecordings?.read;
   if (!read) return;
-  handOverSharedRecordings(sharedSources(batch, read));
+  const batchId = batch.id;
+  handOverSharedRecordings(sharedSources(batch, read, () => saveDone(batchId)));
   saveLast(shareKey(choice.hostId, choice.campaignId));
   const path = sharedSessionPath(choice.campaignId);
   sheet?.remove();
