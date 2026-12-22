@@ -50,6 +50,53 @@ export const ALIASES_FILE = "odm-module-aliases.json";
 
 export type ModuleAliases = Record<string, string>;
 
+// How many files are copied at once. The payload is some fourteen thousand
+// small files, and one at a time the wait is for each in turn, not the disk.
+const COPIES = 32;
+
+// Runs `work` over `items` a few at a time. When one fails no more are
+// started, and those under way are waited for before the failure is told, so
+// nothing is still writing to a folder the caller then clears.
+export async function each<T>(items: readonly T[], width: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      try {
+        await work(items[next++]!);
+      } catch (error) {
+        next = items.length;
+        throw error;
+      }
+    }
+  };
+  const ended = await Promise.allSettled(Array.from({ length: Math.min(width, items.length) }, worker));
+  for (const end of ended) if (end.status === "rejected") throw end.reason;
+}
+
+// Copies a folder, all but the file `skip`. Every folder is made first, the
+// files are then copied COPIES at a time, and the folders take their
+// permissions last, since one may be read-only where the app is installed. A link (a dev payload may hold one;
+// the staged one never does) goes the way fs.cp takes it.
+async function copyTree(from: string, to: string, skip: string): Promise<void> {
+  const files: Array<{ source: string; target: string; link: boolean }> = [];
+  const folders: Array<{ dir: string; into: string }> = [];
+  const walk = async (dir: string, into: string): Promise<void> => {
+    await fs.promises.mkdir(into, { recursive: true });
+    folders.push({ dir, into });
+    for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+      const source = path.join(dir, entry.name);
+      const target = path.join(into, entry.name);
+      if (entry.isDirectory()) await walk(source, target);
+      else if (source !== skip) files.push({ source, target, link: entry.isSymbolicLink() });
+    }
+  };
+  await walk(from, to);
+  await each(files, COPIES, ({ source, target, link }) =>
+    link ? fs.promises.cp(source, target, { recursive: true }) : fs.promises.copyFile(source, target),
+  );
+  await each(folders, COPIES, async ({ dir, into }) => fs.promises.chmod(into, (await fs.promises.stat(dir)).mode));
+}
+
 // Copies `payloadDir` into `runDir` and restores it into a runnable server
 // tree, short of the alias links, which the caller makes once the tree is
 // where it will run (see above). `rendererDir` is where the shell's own
@@ -61,7 +108,7 @@ export type ModuleAliases = Record<string, string>;
 // (payload-store.ts).
 export async function materializeRunTree(payloadDir: string, runDir: string, rendererDir: string): Promise<void> {
   const marker = path.join(payloadDir, MARKER);
-  await fs.promises.cp(payloadDir, runDir, { recursive: true, filter: (source) => source !== marker });
+  await copyTree(payloadDir, runDir, marker);
   restoreModuleDirs(runDir);
   await restoreLocalAssets(runDir, rendererDir);
   if (fs.existsSync(marker)) {
@@ -208,7 +255,7 @@ function removeLink(link: string): void {
   }
 }
 
-// Reads files one at a time rather than with a recursive copy: the source
+// Reads and writes each file rather than copying it: the source
 // sits inside app.asar when packaged, which Electron's fs only patches for
 // the plain read calls (readFile, sync or promised).
 export async function restoreLocalAssets(runDir: string, rendererDir: string): Promise<number> {
@@ -220,12 +267,12 @@ export async function restoreLocalAssets(runDir: string, rendererDir: string): P
     const from = path.join(rendererDir, localFolder(hostDir));
     const to = path.join(runDir, "public", ...hostDir.split("/").filter(Boolean));
     await fs.promises.mkdir(to, { recursive: true });
-    for (const file of files) {
+    await each(files, COPIES, async (file) => {
       const source = path.join(from, file);
-      if (!fs.existsSync(source)) continue;
+      if (!fs.existsSync(source)) return;
       await fs.promises.writeFile(path.join(to, file), await fs.promises.readFile(source));
       copied += 1;
-    }
+    });
   }
   return copied;
 }
