@@ -10,9 +10,32 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const require = createRequire(import.meta.url);
-const { enginePlan, vulkanPlan, parseDevices, pickDevice, engineCurrent, cudaAtLeast, findServer, readEngine, swapInEngine, LLAMA_TAG } = require("../dist/main/local-ai/engine.js");
+const { enginePlan, vulkanPlan, parseDevices, pickDevice, engineCurrent, cudaAtLeast, findServer, readEngine, swapInEngine, releaseFrom, fetchLatestRelease, cudaBuilds, buildNumber } = require("../dist/main/local-ai/engine.js");
 const { windowsGpus, mergeNvidia, parseNvidiaSmi, hardwareFor, cudaFromDriver, isUnified } = require("../dist/main/local-ai/hardware.js");
-const { presetFor, utilityPresetSection, catalogEntry } = require("../dist/main/local-ai/catalog.js");
+const { presetFor, utilityPresetSection, catalogEntry, sizeTiers } = require("../dist/main/local-ai/catalog.js");
+
+// A build as llama.cpp publishes it (asset names as of b13638), each with
+// the digest GitHub lists for it.
+const TAG = "b13638";
+const digest = (n) => `sha256:${String(n).padStart(64, "0")}`;
+const NAMES = [
+  `llama-${TAG}-bin-ubuntu-vulkan-x64.tar.gz`,
+  `llama-${TAG}-bin-ubuntu-cuda-13.5-x64.tar.gz`, `cudart-llama-${TAG}-bin-ubuntu-cuda-13.5-x64.tar.gz`,
+  `llama-${TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`, `cudart-llama-${TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`,
+  `llama-${TAG}-bin-win-vulkan-x64.zip`,
+  `llama-${TAG}-bin-win-cuda-13.5-x64.zip`, "cudart-llama-bin-win-cuda-13.5-x64.zip",
+  `llama-${TAG}-bin-win-cuda-12.4-x64.zip`, "cudart-llama-bin-win-cuda-12.4-x64.zip",
+  `llama-${TAG}-bin-macos-arm64.tar.gz`,
+  // Other builds the app never picks.
+  `llama-${TAG}-bin-win-rocm-10.0-x64.zip`, `llama-${TAG}-bin-ubuntu-cuda-13.5-arm64.tar.gz`,
+];
+const githubAssets = NAMES.map((name, i) => ({
+  name,
+  browser_download_url: `https://github.com/ggml-org/llama.cpp/releases/download/${TAG}/${name}`,
+  size: (i + 1) * 1_048_576 * 10,
+  digest: digest(i + 1),
+}));
+const release = releaseFrom(TAG, githubAssets);
 
 const rtx = (extra = {}) => ({
   id: "GPU-1", name: "NVIDIA GeForce RTX 4070 Laptop GPU", vendor: "nvidia", vramGb: 8, integrated: false,
@@ -20,17 +43,32 @@ const rtx = (extra = {}) => ({
 });
 
 test("an NVIDIA card gets the CUDA build its driver can run, else Vulkan", () => {
-  assert.equal(enginePlan("win32", "x64", rtx()).backend, "cuda13");
-  assert.deepEqual(enginePlan("win32", "x64", rtx()).files, [`llama-${LLAMA_TAG}-bin-win-cuda-13.4-x64.zip`, "cudart-llama-bin-win-cuda-13.4-x64.zip"]);
-  assert.equal(enginePlan("linux", "x64", rtx()).files[1], `cudart-llama-${LLAMA_TAG}-bin-ubuntu-cuda-13.4-x64.tar.gz`, "the runtime comes along");
-  // A driver that runs CUDA 13.0 is older than the 13.4 toolkit: its PTX
-  // would not compile, so the CUDA 12 build it can run.
-  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "13.0" })).backend, "cuda12");
-  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "12.6" })).backend, "vulkan", "Linux's CUDA 12 build is 12.8");
-  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "12.6" })).backend, "cuda12", "Windows' is 12.4");
+  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "13.5" }), release).backend, "cuda13");
+  assert.deepEqual(enginePlan("win32", "x64", rtx({ cudaVersion: "13.5" }), release).files, [`llama-${TAG}-bin-win-cuda-13.5-x64.zip`, "cudart-llama-bin-win-cuda-13.5-x64.zip"]);
+  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "13.5" }), release).files[1], `cudart-llama-${TAG}-bin-ubuntu-cuda-13.5-x64.tar.gz`, "the runtime comes along");
+  // A driver that runs CUDA 13.4 is older than this release's 13.5 toolkit:
+  // its PTX would not compile, so the CUDA 12 build it can run.
+  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "13.4" }), release).backend, "cuda12");
+  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "12.6" }), release).backend, "vulkan", "Linux's CUDA 12 build is 12.8");
+  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "12.6" }), release).backend, "cuda12", "Windows' is 12.4");
   // CUDA 13 dropped Pascal.
-  assert.equal(enginePlan("win32", "x64", rtx({ computeCap: 6.1, name: "GeForce GTX 1080" })).backend, "cuda12");
-  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "" })).backend, "vulkan", "no working driver");
+  assert.equal(enginePlan("win32", "x64", rtx({ computeCap: 6.1, name: "GeForce GTX 1080" }), release).backend, "cuda12");
+  assert.equal(enginePlan("win32", "x64", rtx({ cudaVersion: "" }), release).backend, "vulkan", "no working driver");
+});
+
+test("the CUDA versions are read from the release's archive names, the newest of each", () => {
+  assert.deepEqual(cudaBuilds("linux", release), {
+    cuda13: { toolkit: "13.5", files: [`llama-${TAG}-bin-ubuntu-cuda-13.5-x64.tar.gz`, `cudart-llama-${TAG}-bin-ubuntu-cuda-13.5-x64.tar.gz`] },
+    cuda12: { toolkit: "12.8", files: [`llama-${TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`, `cudart-llama-${TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`] },
+  });
+  assert.equal(cudaBuilds("win32", release).cuda12.toolkit, "12.4");
+  const later = releaseFrom(TAG, [...githubAssets,
+    { name: `llama-${TAG}-bin-win-cuda-13.7-x64.zip`, browser_download_url: "https://x/a.zip", size: 1, digest: digest(91) },
+    { name: "cudart-llama-bin-win-cuda-13.7-x64.zip", browser_download_url: "https://x/b.zip", size: 1, digest: digest(92) },
+  ]);
+  assert.equal(cudaBuilds("win32", later).cuda13.toolkit, "13.7", "a newer 13.x build wins");
+  const noRuntime = releaseFrom(TAG, githubAssets.filter((asset) => asset.name !== "cudart-llama-bin-win-cuda-13.5-x64.zip"));
+  assert.equal(cudaBuilds("win32", noRuntime).cuda13, undefined, "a CUDA build with no runtime beside it is not offered");
 });
 
 test("CUDA versions compare part by part, so 13.10 is past 13.4", () => {
@@ -40,25 +78,65 @@ test("CUDA versions compare part by part, so 13.10 is past 13.4", () => {
   assert.equal(cudaAtLeast("12.10", "12.8"), true);
   assert.equal(cudaAtLeast("", "12.4"), false);
   assert.equal(cudaAtLeast(undefined, "12.4"), false);
-  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "13.10" })).backend, "cuda13");
-  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "12.10" })).backend, "cuda12");
+  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "13.10" }), release).backend, "cuda13");
+  assert.equal(enginePlan("linux", "x64", rtx({ cudaVersion: "12.10" }), release).backend, "cuda12");
 });
 
 test("AMD, Intel and no GPU run Vulkan; Apple Silicon Metal; others nothing", () => {
-  assert.equal(enginePlan("win32", "x64", { id: "a", name: "AMD Radeon RX 7900 XT", vendor: "amd", vramGb: 20, integrated: false }).backend, "vulkan");
-  assert.equal(enginePlan("linux", "x64", null).backend, "vulkan");
-  assert.equal(enginePlan("darwin", "arm64", { id: "apple", name: "Apple Silicon", vendor: "apple", vramGb: 64, integrated: true }).backend, "metal");
-  assert.equal(enginePlan("darwin", "x64", null), null);
-  assert.equal(enginePlan("win32", "arm64", rtx()), null);
-  assert.equal(vulkanPlan("darwin", "arm64"), null);
+  assert.equal(enginePlan("win32", "x64", { id: "a", name: "AMD Radeon RX 7900 XT", vendor: "amd", vramGb: 20, integrated: false }, release).backend, "vulkan");
+  assert.equal(enginePlan("linux", "x64", null, release).backend, "vulkan");
+  assert.equal(enginePlan("darwin", "arm64", { id: "apple", name: "Apple Silicon", vendor: "apple", vramGb: 64, integrated: true }, release).backend, "metal");
+  assert.equal(enginePlan("darwin", "x64", null, release), null);
+  assert.equal(enginePlan("win32", "arm64", rtx(), release), null);
+  assert.equal(vulkanPlan("darwin", "arm64", release), null);
 });
 
-test("an engine counts as current only at this tag and the planned kind, or after its fallback", () => {
-  const cuda = enginePlan("win32", "x64", rtx());
-  assert.equal(engineCurrent({ tag: LLAMA_TAG, backend: "cuda13" }, cuda), true);
-  assert.equal(engineCurrent({ tag: LLAMA_TAG, backend: "vulkan" }, cuda), false, "an NVIDIA card left on Vulkan is replaced");
-  assert.equal(engineCurrent({ tag: LLAMA_TAG, backend: "vulkan", wanted: "cuda13" }, cuda), true, "a fallback is not retried every start");
-  assert.equal(engineCurrent({ tag: "b10621", backend: "cuda13" }, cuda), false);
+test("only archives with a published digest are used, and each is checked against it", () => {
+  const bare = releaseFrom(TAG, githubAssets.map((asset) => asset.name.includes("ubuntu-vulkan") ? { ...asset, digest: null } : asset));
+  assert.equal(enginePlan("linux", "x64", null, bare), null, "no digest, no download");
+  const plan = enginePlan("linux", "x64", null, release);
+  assert.equal(plan.assets[plan.files[0]].sha256, "1".padStart(64, "0"));
+  assert.equal(plan.assets[plan.files[0]].url, githubAssets[0].browser_download_url);
+  assert.equal(plan.tag, TAG);
+});
+
+test("the latest stable release is resolved to the build it names", async () => {
+  const asked = [];
+  const answers = {
+    "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest": { tag_name: "v1.2.0", assets: [{ name: "nightly-tag.txt", browser_download_url: "https://example.test/nightly-tag.txt" }] },
+    "https://example.test/nightly-tag.txt": `${TAG}\n`,
+    [`https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/${TAG}`]: { tag_name: TAG, assets: githubAssets },
+  };
+  const fake = async (url) => {
+    asked.push(url);
+    const body = answers[url];
+    if (body === undefined) return { ok: false, status: 404 };
+    return { ok: true, status: 200, json: async () => body, text: async () => String(body) };
+  };
+  const got = await fetchLatestRelease(fake);
+  assert.equal(got.tag, TAG);
+  assert.equal(Object.keys(got.assets).length, NAMES.length);
+  assert.equal(asked.length, 3);
+  // A release that is itself a build needs no second lookup.
+  const direct = await fetchLatestRelease(async () => ({ ok: true, status: 200, json: async () => ({ tag_name: TAG, assets: githubAssets }) }));
+  assert.equal(direct.tag, TAG);
+  await assert.rejects(fetchLatestRelease(async () => ({ ok: false, status: 403 })), /403/);
+  await assert.rejects(
+    fetchLatestRelease(async (url) => url.endsWith("/latest")
+      ? { ok: true, status: 200, json: async () => ({ tag_name: "v1.2.0", assets: [{ name: "nightly-tag.txt", browser_download_url: "https://x/t" }] }) }
+      : { ok: true, status: 200, text: async () => "<html>" }),
+    /not a build/,
+  );
+  assert.equal(buildNumber("b13368"), 13368);
+  assert.equal(buildNumber("unknown"), 0);
+});
+
+test("an engine counts as current only at this release's build and the planned kind, or after its fallback", () => {
+  const cuda = enginePlan("win32", "x64", rtx({ cudaVersion: "13.5" }), release);
+  assert.equal(engineCurrent({ tag: TAG, backend: "cuda13" }, cuda), true);
+  assert.equal(engineCurrent({ tag: TAG, backend: "vulkan" }, cuda), false, "an NVIDIA card left on Vulkan is replaced");
+  assert.equal(engineCurrent({ tag: TAG, backend: "vulkan", wanted: "cuda13" }, cuda), true, "a fallback is not retried every start");
+  assert.equal(engineCurrent({ tag: "b12110", backend: "cuda13" }, cuda), false, "an older build is replaced");
   assert.equal(engineCurrent(null, cuda), false);
 });
 
@@ -155,6 +233,40 @@ test("an AMD APU beside an NVIDIA card no longer makes the machine 'unified'", (
   assert.equal(onApu.vramGb, 64);
   // A 24 GB card in a 32 GB machine is a card, not unified memory.
   assert.equal(isUnified(rtx({ vramGb: 24 }), 32, 0), false);
+});
+
+test("16 GB is recommended Qwen4, with gpt-oss-20b still on offer; 24 GB keeps Qwen3.6", () => {
+  const card = (vramGb) => ({ platform: "win32", arch: "x64", ramGb: 32, vramGb, gpuName: "", gpuVendor: "nvidia", unifiedMemory: false });
+  const at16 = sizeTiers(card(16), "");
+  assert.equal(at16.find((tier) => tier.recommended)?.id, "qwen4-16gb");
+  assert.equal(at16.find((tier) => tier.id === "gpt-oss-20b")?.fits, true, "gpt-oss-20b can still be picked");
+  assert.equal(sizeTiers(card(24), "").find((tier) => tier.recommended)?.id, "qwen-q3");
+  assert.equal(sizeTiers(card(12), "").some((tier) => tier.fits), false, "under 16 GB nothing is offered");
+  // A Mac's graphics get a share of its memory: 24 GB is enough for Qwen4.
+  const mac = { platform: "darwin", arch: "arm64", ramGb: 24, vramGb: 0, gpuName: "", gpuVendor: "apple", unifiedMemory: true };
+  assert.equal(sizeTiers(mac, "").find((tier) => tier.recommended)?.id, "qwen4-16gb");
+});
+
+test("Qwen4's preset shares one cache across four slots, keeps the n-gram table on disk, and stays on a 16 GB card", () => {
+  const card = { platform: "linux", arch: "x64", ramGb: 32, vramGb: 16, gpuName: "", gpuVendor: "amd", unifiedMemory: false };
+  const entry = catalogEntry("qwen4-16gb");
+  assert.equal(entry.parts.length, 1, "the n-gram table is a second file");
+  assert.equal(entry.parts[0].file, "Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf");
+  const preset = presetFor(entry, "/m/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", card);
+  for (const line of ["c = 98304", "parallel = 4", "kv-unified = true", "kv-unified-per-slot = 65536", "load-mode = mmap", "lazy-mode = on", "override-tensor = per_layer_token_embd=CPU", "reasoning = off"]) {
+    assert.match(preset, new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"), line);
+  }
+  assert.doesNotMatch(preset, /^cpu-moe/m, "the 11.9 GB that loads fits a 16 GB card whole");
+  assert.doesNotMatch(preset, /^cache-ram/m, "a discrete card keeps the host prompt cache");
+});
+
+test("a machine whose graphics share one memory turns the host prompt cache off for both models", () => {
+  const unified = { platform: "linux", arch: "x64", ramGb: 128, vramGb: 0, gpuName: "", gpuVendor: "amd", unifiedMemory: true };
+  for (const id of ["qwen4-16gb", "gpt-oss-20b", "qwen-q8"]) {
+    assert.match(presetFor(catalogEntry(id), "/m.gguf", unified), /^cache-ram = 0$/m, id);
+  }
+  assert.match(utilityPresetSection("/u.gguf", "", true), /^cache-ram = 0$/m);
+  assert.doesNotMatch(utilityPresetSection("/u.gguf", ""), /^cache-ram/m);
 });
 
 test("the preset pins the device for both models", () => {

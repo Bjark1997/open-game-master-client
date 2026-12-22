@@ -281,7 +281,7 @@ export interface LocalAiStatus {
   external: boolean;
   // Where the device world's text AI is pointed (http://127.0.0.1:8001/v1).
   endpoint: string;
-  // The engine build and where it runs, e.g. "llama.cpp b12110, CUDA 13 on
+  // The engine build and where it runs, e.g. "llama.cpp b13368, CUDA 13 on
   // NVIDIA GeForce RTX 4070"; "" when not installed.
   engine?: string;
   busy: "" | "scanning" | "downloading" | "starting";

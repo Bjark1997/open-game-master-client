@@ -14,11 +14,13 @@ import {
 import { ComfyManager } from "./comfy";
 import { downloadVerified, ensureDiskSpace, fetchHfSha256 } from "./download";
 import {
+  buildNumber,
   describeEngine,
   engineCurrent,
   engineEnv,
   enginePlan,
   engineSupported,
+  fetchLatestRelease,
   findServer,
   installEngine,
   listDevices,
@@ -27,14 +29,14 @@ import {
   readEngine,
   sameBackend,
   vulkanPlan,
-  LLAMA_TAG,
   type EnginePlan,
+  type EngineRelease,
 } from "./engine";
 import { scanHardware } from "./hardware";
 import { openLog } from "../log-files";
 
-// Installs and runs the local AI: a pinned llama.cpp build plus one curated
-// model, laid out under userData/local-ai. The server preset is regenerated
+// Installs and runs the local AI: llama.cpp's latest stable build plus one
+// curated model, laid out under userData/local-ai. The server preset is regenerated
 // at every start so a hardware change (new GPU, more RAM) re-tunes the
 // offload without a reinstall. Port 8001 is the ODM server's built-in
 // default for local text AI; if something is already serving there (a
@@ -54,7 +56,12 @@ const CRASH_WINDOW_MS = 10 * 60_000;
 
 export interface LocalAiTuning {
   restartDelaysMs?: number[];
+  // Where llama.cpp's latest release is looked up; tests pass their own.
+  latestRelease?: () => Promise<EngineRelease>;
 }
+
+// How long a looked-up release stands before GitHub is asked again.
+const RELEASE_MAX_AGE_MS = 24 * 60 * 60_000;
 
 interface InstallState {
   tierId: string;
@@ -77,6 +84,7 @@ export class LocalAiManager {
   private crashes: number[] = [];
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly restartDelays: number[];
+  private readonly latestRelease: () => Promise<EngineRelease>;
   private hardware: HardwareInfo | null = null;
   // Where the last start put the model, for the status line.
   private engineWhere = "";
@@ -88,6 +96,7 @@ export class LocalAiManager {
     tuning: LocalAiTuning = {},
   ) {
     this.restartDelays = tuning.restartDelaysMs ?? RESTART_DELAYS_MS;
+    this.latestRelease = tuning.latestRelease ?? (() => fetchLatestRelease());
     this.comfy = new ComfyManager(path.join(rootDir, "comfy"), () => this.emit());
   }
 
@@ -99,6 +108,9 @@ export class LocalAiManager {
   }
   private get stateFile(): string {
     return path.join(this.rootDir, "state.json");
+  }
+  private get releaseFile(): string {
+    return path.join(this.rootDir, "engine-release.json");
   }
   private get presetFile(): string {
     return path.join(this.rootDir, "models.ini");
@@ -129,8 +141,38 @@ export class LocalAiManager {
     return hardware.gpus?.find((gpu) => gpu.id === hardware.gpuId) ?? null;
   }
 
-  private plan(hardware: HardwareInfo): EnginePlan | null {
-    return enginePlan(process.platform, process.arch, LocalAiManager.selectedGpu(hardware));
+  private plan(hardware: HardwareInfo, release: EngineRelease): EnginePlan | null {
+    return enginePlan(process.platform, process.arch, LocalAiManager.selectedGpu(hardware), release);
+  }
+
+  // llama.cpp's latest stable release, as GitHub last named it: asked again
+  // once a day, and a failed lookup falls back on the last answer, then on
+  // null (the installed engine carries on).
+  private async release(): Promise<EngineRelease | null> {
+    const saved = this.savedRelease();
+    const known = saved?.release?.tag && saved.release.assets ? saved.release : null;
+    if (known && Date.now() - (saved?.checkedAt ?? 0) < RELEASE_MAX_AGE_MS) return known;
+    try {
+      const release = await this.latestRelease();
+      fs.mkdirSync(this.rootDir, { recursive: true });
+      fs.writeFileSync(this.releaseFile, JSON.stringify({ checkedAt: Date.now(), release }));
+      return release;
+    } catch (err) {
+      console.warn("[local-ai] could not look up llama.cpp's latest release:", err instanceof Error ? err.message : err);
+      return known;
+    }
+  }
+
+  private savedRelease(): { checkedAt?: number; release?: EngineRelease } | null {
+    try {
+      return JSON.parse(fs.readFileSync(this.releaseFile, "utf8")) as { checkedAt?: number; release?: EngineRelease };
+    } catch {
+      return null;
+    }
+  }
+
+  private installedEngine(legacyTag: string) {
+    return this.llamaServerPath() ? readEngine(this.binDir, legacyTag, process.platform) : null;
   }
 
   onStatus(listener: () => void): void {
@@ -149,7 +191,12 @@ export class LocalAiManager {
   private state(): InstallState | null {
     try {
       const parsed = JSON.parse(fs.readFileSync(this.stateFile, "utf8")) as InstallState;
-      if (parsed?.tierId && fs.existsSync(path.join(this.modelsDir, parsed.file))) {
+      const parts = catalogEntry(parsed?.tierId ?? "")?.parts ?? [];
+      if (
+        parsed?.tierId &&
+        fs.existsSync(path.join(this.modelsDir, parsed.file)) &&
+        parts.every((part) => fs.existsSync(path.join(this.modelsDir, part.file)))
+      ) {
         // Pre-utility installs lack the field; a missing file means missing.
         if (
           !parsed.utilityFile ||
@@ -203,38 +250,72 @@ export class LocalAiManager {
 
   // The catalog GGUFs live on Hugging Face, whose tree API publishes each
   // LFS file's sha256; it is looked up first and verified while streaming.
+  // A split model's further files go beside the first, each verified the
+  // same way; progress runs across all of them by size.
   private async downloadModel(entry: CatalogEntry, target: string): Promise<void> {
     const label = `Downloading ${entry.label} (${entry.sizeGb} GB)`;
     this.setProgress(label, 0);
-    const sha256 = await fetchHfSha256(entry.url);
-    await downloadVerified(entry.url, target, {
-      kind: "gguf",
-      sha256,
-      onProgress: (percent) => this.setProgress(label, percent),
-    });
+    const parts = entry.parts ?? [];
+    const firstGb = Math.max(0.1, entry.sizeGb - parts.reduce((sum, part) => sum + part.sizeGb, 0));
+    const files = [
+      { url: entry.url, target, sizeGb: firstGb },
+      ...parts.map((part) => ({ url: part.url, target: path.join(path.dirname(target), part.file), sizeGb: part.sizeGb })),
+    ];
+    const total = files.reduce((sum, file) => sum + file.sizeGb, 0);
+    let done = 0;
+    for (const file of files) {
+      if (!fs.existsSync(file.target)) {
+        const sha256 = await fetchHfSha256(file.url);
+        await downloadVerified(file.url, file.target, {
+          kind: "gguf",
+          sha256,
+          onProgress: (percent) => this.setProgress(label, ((done + (file.sizeGb * percent) / 100) / total) * 100),
+        });
+      }
+      done += file.sizeGb;
+    }
   }
 
-  // The llama.cpp build for the card the local AI runs on (engine.ts),
-  // replaced when this version pins another build or the card changed kind.
-  private async ensureLlama(hardware: HardwareInfo): Promise<void> {
-    const plan = this.plan(hardware);
+  // Whether every file of the model is on disk.
+  private modelPresent(entry: CatalogEntry): boolean {
+    return [entry.file, ...(entry.parts ?? []).map((part) => part.file)].every((file) =>
+      fs.existsSync(path.join(this.modelsDir, file)),
+    );
+  }
+
+  // The llama.cpp build for the card the local AI runs on (engine.ts):
+  // the latest stable release's, replaced when a newer one is out or the
+  // card changed kind. With GitHub out of reach the installed engine carries
+  // on, unless the model needs a newer build than it is.
+  private async ensureLlama(hardware: HardwareInfo, entry: CatalogEntry | null, release: EngineRelease | null): Promise<void> {
+    const installed = this.installedEngine(this.state()?.llamaTag ?? "");
+    if (!release) {
+      if (installed && buildNumber(installed.tag) >= (entry?.minBuild ?? 0)) return;
+      throw new Error(
+        installed
+          ? `${entry?.label ?? "This model"} needs a newer llama.cpp than the installed ${installed.tag}, and its latest release could not be looked up on GitHub. Check the connection and try again.`
+          : "llama.cpp's latest release could not be looked up on GitHub, so the AI engine was not installed. Check the connection and try again.",
+      );
+    }
+    const plan = this.plan(hardware, release);
     if (!plan) throw new Error("Local AI is not supported on this platform yet.");
-    if (this.llamaServerPath() && engineCurrent(readEngine(this.binDir, this.state()?.llamaTag ?? "", process.platform), plan)) return;
+    if (installed && engineCurrent(installed, plan)) return;
     await installEngine({
       platform: process.platform,
       rootDir: this.rootDir,
       binDir: this.binDir,
       plan,
-      fallback: vulkanPlan(process.platform, process.arch),
+      fallback: vulkanPlan(process.platform, process.arch, release),
       onProgress: (label, percent) => this.setProgress(label, percent),
     });
   }
 
   // GB of free disk an engine install wants: the archives plus what they
   // unpack to (the CUDA runtime roughly doubles).
-  private engineDiskGb(hardware: HardwareInfo): number {
-    const plan = this.plan(hardware);
-    if (!plan || (this.llamaServerPath() && engineCurrent(readEngine(this.binDir, this.state()?.llamaTag ?? "", process.platform), plan))) return 0.5;
+  private engineDiskGb(hardware: HardwareInfo, release: EngineRelease | null): number {
+    const plan = release ? this.plan(hardware, release) : null;
+    const installed = this.installedEngine(this.state()?.llamaTag ?? "");
+    if (!plan || (installed && engineCurrent(installed, plan))) return 0.5;
     return Math.max(1, (planDownloadMb(plan) * 3) / 1024);
   }
 
@@ -251,13 +332,14 @@ export class LocalAiManager {
       const wantUtility = utilityFits(entry, hardware);
       const modelPath = path.join(this.modelsDir, entry.file);
       const utilityPath = path.join(this.modelsDir, UTILITY_ENTRY.file);
+      const release = await this.release();
       // Check free space before the first byte, not 38 GB into the stream.
-      let neededGb = this.engineDiskGb(hardware);
-      if (!fs.existsSync(modelPath)) neededGb += entry.sizeGb;
+      let neededGb = this.engineDiskGb(hardware, release);
+      if (!this.modelPresent(entry)) neededGb += entry.sizeGb;
       if (wantUtility && !fs.existsSync(utilityPath)) neededGb += UTILITY_ENTRY.sizeGb;
       await ensureDiskSpace(this.rootDir, neededGb);
-      await this.ensureLlama(hardware);
-      if (!fs.existsSync(modelPath)) {
+      await this.ensureLlama(hardware, entry, release);
+      if (!this.modelPresent(entry)) {
         await this.downloadModel(entry, modelPath);
       }
       if (wantUtility && !fs.existsSync(utilityPath)) {
@@ -267,12 +349,16 @@ export class LocalAiManager {
         tierId,
         file: entry.file,
         utilityFile: wantUtility ? UTILITY_ENTRY.file : "",
-        llamaTag: LLAMA_TAG,
+        llamaTag: this.installedEngine("")?.tag ?? "",
       };
       fs.writeFileSync(this.stateFile, JSON.stringify(state, null, 2));
       // Old tiers' files are kept until a different file is fully installed,
       // then swept, so a failed upgrade never deletes the working model.
-      const keep = new Set([entry.file, ...(wantUtility ? [UTILITY_ENTRY.file] : [])]);
+      const keep = new Set([
+        entry.file,
+        ...(entry.parts ?? []).map((part) => part.file),
+        ...(wantUtility ? [UTILITY_ENTRY.file] : []),
+      ]);
       for (const file of fs.readdirSync(this.modelsDir)) {
         if (!keep.has(file) && file.endsWith(".gguf")) {
           fs.rmSync(path.join(this.modelsDir, file), { force: true });
@@ -348,7 +434,8 @@ export class LocalAiManager {
       return;
     }
     const entry = catalogEntry(state.tierId);
-    if (entry && this.llamaServerPath()) await this.replaceWrongEngine(state.llamaTag);
+    // What the engine check found to say, kept on the status past the start.
+    const engineNote = entry && this.llamaServerPath() ? await this.updateEngine(entry, state.llamaTag) : "";
     const bin = this.llamaServerPath();
     if (!entry || !bin) {
       // Installed by the state file's word, but not runnable: say so where
@@ -369,7 +456,7 @@ export class LocalAiManager {
         this.presetFile,
         presetFor(entry, path.join(this.modelsDir, entry.file), hardware, device) +
           (state.utilityFile
-            ? utilityPresetSection(path.join(this.modelsDir, state.utilityFile), device)
+            ? utilityPresetSection(path.join(this.modelsDir, state.utilityFile), device, hardware.unifiedMemory)
             : ""),
       );
       const log = openLog(this.logFile);
@@ -439,7 +526,7 @@ export class LocalAiManager {
           : "The local AI server exited during startup (see llama-server.log).");
       }
       this.ready = true;
-      this.error = "";
+      this.error = engineNote;
     } catch (err) {
       await this.stopServer();
       this.error = err instanceof Error ? err.message : String(err);
@@ -450,20 +537,34 @@ export class LocalAiManager {
     }
   }
 
-  // An engine built for another kind of card (an NVIDIA card left on the
-  // Vulkan-only build earlier versions installed, or a card swapped since)
-  // is replaced before it starts. A failed download keeps the old engine:
-  // it still runs, only not as well.
-  private async replaceWrongEngine(legacyTag: string): Promise<void> {
+  // Before it starts, the engine is brought up to llama.cpp's latest stable
+  // release, and one built for another kind of card (an NVIDIA card left on
+  // the Vulkan-only build earlier versions installed, or a card swapped
+  // since) is replaced. A failed download, or GitHub out of reach, keeps the
+  // old engine: it still runs, only not as well, unless the model needs a
+  // newer build, which is said where the player looks.
+  private async updateEngine(entry: CatalogEntry, legacyTag: string): Promise<string> {
     const hardware = await this.currentHardware();
-    const plan = this.plan(hardware);
-    const installed = readEngine(this.binDir, legacyTag, process.platform);
-    if (!plan || !installed || sameBackend(installed, plan)) return;
+    const release = await this.release();
+    const installed = this.installedEngine(legacyTag);
+    if (!installed) return "";
+    const tooOld = () => buildNumber(this.installedEngine(legacyTag)?.tag ?? "") < (entry.minBuild ?? 0);
+    const tooOldNote = () =>
+      tooOld()
+        ? `${entry.label} needs llama.cpp b${entry.minBuild} or newer; the installed engine is ${this.installedEngine(legacyTag)?.tag ?? installed.tag}, and the update could not be ${release ? "installed" : "looked up on GitHub"}. Check the connection, then start it again from Story AI.`
+        : "";
+    if (!release) return tooOldNote();
+    const plan = this.plan(hardware, release);
+    const newer = plan !== null && buildNumber(plan.tag) > buildNumber(installed.tag);
+    if (!plan || (sameBackend(installed, plan) && !newer && !tooOld())) return "";
     this.busy = "downloading";
     this.emit();
     try {
-      await ensureDiskSpace(this.rootDir, this.engineDiskGb(hardware));
-      await this.ensureLlama(hardware);
+      await ensureDiskSpace(this.rootDir, this.engineDiskGb(hardware, release));
+      await this.ensureLlama(hardware, entry, release);
+      const state = this.state();
+      const updated = this.installedEngine("");
+      if (state && updated) fs.writeFileSync(this.stateFile, JSON.stringify({ ...state, llamaTag: updated.tag }, null, 2));
     } catch {
       // The installed engine carries on.
     } finally {
@@ -471,6 +572,7 @@ export class LocalAiManager {
       this.progress = null;
       this.emit();
     }
+    return tooOldNote();
   }
 
   // The --device value that is the player's card, from what this engine
