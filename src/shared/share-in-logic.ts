@@ -166,11 +166,35 @@ export interface SharedSource {
 
 export const SHARE_READ_BYTES = 2 * 1024 * 1024;
 
+// The share whose files the table has read to their ends, kept across runs.
+// The app's copy of a share outlives the run (an upload Android cut off
+// carries on from it), and nothing tells the shell an upload finished, so
+// without this every start for two days offered the same recording again,
+// and with one campaign opened its table and sent it a second time.
+export const SHARE_DONE_KEY = "odm.share.broughtIn";
+
+export function shareBroughtIn(pendingId: string, doneId: string): boolean {
+  return doneId !== "" && pendingId === doneId;
+}
+
+// onAllRead is told once, when every file has been read to its end: the
+// table has taken the whole share.
 export function sharedSources(
   batch: SharedBatch,
   read: (batchId: string, index: number, offset: number, length: number) => Promise<Uint8Array>,
+  onAllRead?: () => void,
 ): SharedSource[] {
-  return batch.files.map((file) => ({
+  const reached = batch.files.map(() => 0);
+  let told = false;
+  const readTo = (position: number, end: number): void => {
+    reached[position] = Math.max(reached[position] ?? 0, end);
+    if (told || !onAllRead) return;
+    if (batch.files.every((file, at) => (reached[at] ?? 0) >= file.size)) {
+      told = true;
+      onAllRead();
+    }
+  };
+  return batch.files.map((file, position) => ({
     name: file.name,
     size: file.size,
     lastModified: file.lastModified,
@@ -184,6 +208,7 @@ export function sharedSources(
         parts.push(bytes);
         at += bytes.length;
       }
+      readTo(position, to);
       return new Blob(parts as unknown as ConstructorParameters<typeof Blob>[0]);
     },
   }));

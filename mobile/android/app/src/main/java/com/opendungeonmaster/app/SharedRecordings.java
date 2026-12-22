@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -90,8 +91,13 @@ final class SharedRecordings {
         }
         String sharedType = intent.getType();
         intent.setAction(Intent.ACTION_MAIN);
-        if (uris.isEmpty()) return;
         Context app = context.getApplicationContext();
+        List<String> own = ownRoots(app);
+        for (Iterator<Uri> each = uris.iterator(); each.hasNext(); ) {
+            Uri uri = each.next();
+            if (!foreign(uri.getScheme(), uri.getAuthority(), canonicalPath(uri), app.getPackageName(), own)) each.remove();
+        }
+        if (uris.isEmpty()) return;
         String id = UUID.randomUUID().toString();
         File folder = new File(root(app), id);
         JSONObject batch = new JSONObject();
@@ -178,6 +184,59 @@ final class SharedRecordings {
 
     private static File root(Context context) {
         return new File(context.getCacheDir(), FOLDER);
+    }
+
+    // A share names its files by address, and the app opens that address as
+    // itself. An address pointing back into the app's own storage (a file
+    // path under its data folders, or its own file provider) would have it
+    // copy out its saved sign-ins or a world's database as a "recording",
+    // which another app on the phone could ask for. Only a file some other
+    // app holds is a share; anything else is left out.
+    static boolean foreign(String scheme, String authority, String canonicalPath, String packageName, List<String> ownRoots) {
+        if ("content".equals(scheme)) {
+            return authority == null || !(authority.equals(packageName) || authority.startsWith(packageName + "."));
+        }
+        if (!"file".equals(scheme) || canonicalPath == null) return false;
+        // The app's files are reachable through /proc as well.
+        if (canonicalPath.startsWith("/proc/")) return false;
+        for (String root : ownRoots) {
+            if (canonicalPath.equals(root) || canonicalPath.startsWith(root + File.separator)) return false;
+        }
+        return true;
+    }
+
+    // Links resolved, so a path that only leads into the app's storage is
+    // seen for what it is; null when it cannot be resolved (not read then).
+    private static String canonicalPath(Uri uri) {
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return null;
+        try {
+            return new File(uri.getPath()).getCanonicalPath();
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static List<String> ownRoots(Context context) {
+        List<File> folders = new ArrayList<>();
+        folders.add(context.getDataDir());
+        folders.add(context.getFilesDir());
+        folders.add(context.getCacheDir());
+        folders.add(context.getCodeCacheDir());
+        folders.add(context.getNoBackupFilesDir());
+        File[] outside = context.getExternalFilesDirs(null);
+        if (outside != null) for (File folder : outside) folders.add(folder);
+        File[] outsideCache = context.getExternalCacheDirs();
+        if (outsideCache != null) for (File folder : outsideCache) folders.add(folder);
+        List<String> roots = new ArrayList<>();
+        for (File folder : folders) {
+            if (folder == null) continue;
+            try {
+                roots.add(folder.getCanonicalPath());
+            } catch (Exception error) {
+                roots.add(folder.getAbsolutePath());
+            }
+        }
+        return roots;
     }
 
     private static JSONObject describe(ContentResolver resolver, Uri uri, String sharedType, int index) throws Exception {

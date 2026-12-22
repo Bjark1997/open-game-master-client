@@ -7,6 +7,7 @@ import {
   onlyChoice,
   orderChoices,
   probeAnswer,
+  shareBroughtIn,
   shareCandidates,
   shareExplainer,
   shareHeading,
@@ -111,4 +112,33 @@ test("a shared file is read in pieces the bridge carries, and only within the fi
   assert.equal(asked[0][2], 1000);
   const short = sharedSources({ id: "b1", state: "ready", tooMany: false, files: [{ index: 0, name: "Cut.m4a", mime: "", size: 100, lastModified: 0 }] }, async () => new Uint8Array(0));
   await assert.rejects(() => short[0].slice(0, 100), /ended sooner/);
+});
+
+// Nothing tells the shell an upload finished, and the app's copy of a share
+// outlives the run, so a share already brought in was offered again at every
+// start (and sent again, with one campaign). The table reading every file to
+// its end is the sign that it is in.
+test("a share is known to be in once every file was read to its end, and only then", async () => {
+  const batch = {
+    id: "b7",
+    state: "ready",
+    tooMany: false,
+    files: [
+      { index: 0, name: "1-mara.mp3", mime: "audio/mpeg", size: 10, lastModified: 0 },
+      { index: 1, name: "2-tom.mp3", mime: "audio/mpeg", size: 6, lastModified: 0 },
+    ],
+  };
+  let told = 0;
+  const sources = sharedSources(batch, async (_batch, _index, _offset, length) => new Uint8Array(length), () => (told += 1));
+  await sources[0].slice(0, 10);
+  assert.equal(told, 0, "one track read whole is not the share");
+  await sources[1].slice(0, 4);
+  assert.equal(told, 0, "a track cut off before its end is not in");
+  await sources[1].slice(4, 6);
+  assert.equal(told, 1);
+  await sources[1].slice(0, 6);
+  assert.equal(told, 1, "told once, however often a piece is read again");
+  assert.equal(shareBroughtIn("b7", "b7"), true);
+  assert.equal(shareBroughtIn("b8", "b7"), false, "a newer share is offered");
+  assert.equal(shareBroughtIn("b7", ""), false, "a share never read whole is offered again, to carry on");
 });
