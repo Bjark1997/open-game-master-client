@@ -20,6 +20,10 @@ function harness(overrides: {
   // cloudflared exits as it starts: the one named failure worth falling
   // back for.
   namedProcessDies?: boolean;
+  // cloudflared exits before the edge has taken the tunnel.
+  namedProcessDiesLater?: boolean;
+  // When the edge takes a named tunnel, on the fake clock.
+  connectsAt?: number;
   // Holds the start at the broker call until released, so a stop can land
   // in the middle.
   gate?: Promise<void>;
@@ -28,7 +32,7 @@ function harness(overrides: {
   const namedDns = overrides.namedDns ?? true;
   const quickDns = overrides.quickDns ?? true;
   const reachable = overrides.reachable ?? true;
-  const plugin: SharePluginStatus = { available: true, running: false, url: "", mode: "" };
+  const plugin: SharePluginStatus = { available: true, running: false, connected: false, url: "", mode: "" };
   const calls: string[] = [];
   // What the broker was sent: each request's headers, and what was signed.
   const brokerHeaders: Array<Record<string, string>> = [];
@@ -38,7 +42,10 @@ function harness(overrides: {
   let clock = 0;
   const deps: ShareTunnelDeps = {
     plugin: {
-      shareStatus: async () => ({ ...plugin }),
+      shareStatus: async () => {
+        if (overrides.namedProcessDiesLater && clock > 0 && plugin.url.includes("play-")) plugin.running = false;
+        return { ...plugin, connected: plugin.running && clock >= (overrides.connectsAt ?? 0) };
+      },
       shareStart: async (options) => {
         calls.push(options.token ? `named:${options.token}:${options.port}` : `quick:${options.port}`);
         plugin.running = !(options.token && (overrides.namedProcessDies ?? false));
@@ -84,7 +91,7 @@ function harness(overrides: {
     },
     now: () => clock,
   };
-  return { tunnel: createShareTunnel(deps), calls, published, events, plugin, brokerHeaders, signed };
+  return { tunnel: createShareTunnel(deps), clock: () => clock, calls, published, events, plugin, brokerHeaders, signed };
 }
 
 test("the named address is asked for and handed back signed, each for its own request", async () => {
@@ -102,7 +109,7 @@ test("the named address is asked for and handed back signed, each for its own re
   });
 });
 
-test("a broker session becomes a named tunnel once DNS and the edge answer", async () => {
+test("a broker session becomes a named tunnel once its name is in DNS and it is connected", async () => {
   const h = harness();
   const status = await h.tunnel.start();
   assert.equal(status.state, "running");
@@ -110,7 +117,6 @@ test("a broker session becomes a named tunnel once DNS and the edge answer", asy
   assert.equal(status.url, "https://play-abcd1234.opendungeonmaster.com");
   assert.ok(h.calls.includes("named:tok:3210"));
   assert.ok(h.calls.some((call) => call.startsWith("GET https://cloudflare-dns.com/")));
-  assert.ok(h.calls.includes("GET https://play-abcd1234.opendungeonmaster.com/api/health"));
   assert.deepEqual(h.published, ["https://play-abcd1234.opendungeonmaster.com"]);
   assert.equal(h.events.at(-1)?.kind, "tunnel-status");
 });
@@ -145,6 +151,30 @@ test("a named tunnel the host cannot see itself is kept, not swapped for a quick
   assert.ok(!h.calls.includes("quick:3210"));
   assert.ok(!h.calls.some((call) => call.startsWith("DELETE ") && call.includes("/session/")));
   assert.deepEqual(h.published, ["https://play-abcd1234.opendungeonmaster.com"]);
+});
+
+test("a phone that cannot reach its own address is given it as soon as the tunnel is connected", async () => {
+  const h = harness({ reachable: false, connectsAt: 1000 });
+  const status = await h.tunnel.start();
+  assert.equal(status.state, "running");
+  assert.equal(status.mode, "named");
+  assert.equal(h.clock(), 1000, "nothing was waited for past the connection");
+  assert.ok(!h.calls.some((call) => call.endsWith("/api/health")));
+});
+
+test("a tunnel that never says it is connected is handed over at the end of the budget", async () => {
+  const h = harness({ connectsAt: Infinity });
+  const status = await h.tunnel.start();
+  assert.equal(status.mode, "named");
+  assert.equal(h.clock(), 20_000);
+});
+
+test("a helper that dies while connecting falls back to a quick tunnel", async () => {
+  const h = harness({ namedProcessDiesLater: true, connectsAt: 5000 });
+  const status = await h.tunnel.start();
+  assert.equal(status.state, "running");
+  assert.equal(status.mode, "quick");
+  assert.ok(h.clock() < 5000);
 });
 
 test("a named tunnel whose helper dies falls back to a quick one", async () => {

@@ -564,7 +564,9 @@ export type ShellEvent =
   | { kind: "world-transfer"; phase: string }
   // After every feed refresh, including the ones a local-status or
   // tunnel-status change sets off.
-  | { kind: "home-feed"; feed: HomeFeed }
+  // partial: some hosts are still being asked, and stand as they last did;
+  // the whole feed follows as an event without it.
+  | { kind: "home-feed"; feed: HomeFeed; partial?: true }
   // The player tapped an offer's system notification: open that table at
   // the offer's card (src/shared/offer-notice.ts).
   | ({ kind: "open-offer" } & OfferTarget);

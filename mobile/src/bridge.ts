@@ -1096,7 +1096,7 @@ async function resolveRoomCode(code: string): Promise<string> {
 // Where a saved world is now, moving the entry as a side effect, or "" when
 // it is not to be found. Shared by the home feed (a host drawn offline is not
 // even tappable) and the connect path.
-async function relocateSaved(id: string, origin: string): Promise<string> {
+async function relocateSaved(id: string, origin: string, silent = false): Promise<string> {
   const servers = await loadServers();
   const server = servers.find((entry) => entry.id === id);
   if (!server) return "";
@@ -1105,6 +1105,7 @@ async function relocateSaved(id: string, origin: string): Promise<string> {
       origin: server.origin,
       instanceId: server.instanceId ?? "",
       codes: await tableCodesFor(server.id),
+      silent: silent && server.origin === origin,
     },
     { probe: (target) => probeOrigin(target).catch(() => null), resolveTable: resolveRoomCode },
   );
@@ -1240,10 +1241,10 @@ const homeFeed = createAndroidHomeFeed({
   getPref: async (key) => (await Preferences.get({ key })).value,
   setPref: async (key, value) => Preferences.set({ key, value }),
   emit,
-  relocate: async (input) =>
+  relocate: async (input, silent) =>
     input.kind === "local" || input.id === LOCAL_HOST_ID
       ? ""
-      : relocateSaved(input.id, input.origin),
+      : relocateSaved(input.id, input.origin, silent),
 });
 
 // The world coming up or going down, or the tunnel doing the same, is a

@@ -9,6 +9,7 @@ import { test } from "node:test";
 import {
   ALIASES_FILE,
   MODULES_DIR,
+  each,
   linkModuleAliases,
   materializeRunTree,
   restoreLocalAssets,
@@ -318,4 +319,45 @@ test("an alias that reaches the wrong package is replaced; a plain folder at an 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the copy keeps what a tree is made of: empty folders, links, and which files may be run", async () => {
+  const dir = scratch();
+  const payload = path.join(dir, "payload");
+  const run = path.join(dir, "run");
+  const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`lib/${i % 7}/${i}.js`, `file ${i}`]));
+  stage(payload, { ...many, "bin/tool": "#!/bin/sh", "node_modules/real/index.js": "real" });
+  fs.mkdirSync(path.join(payload, "empty"));
+  fs.chmodSync(path.join(payload, "empty"), 0o700);
+  fs.chmodSync(path.join(payload, "bin/tool"), 0o755);
+  try {
+    if (process.platform !== "win32") fs.symlinkSync("real", path.join(payload, "node_modules/alias"));
+    await materializeRunTree(payload, run, path.join(dir, "no-renderer"));
+    for (const [rel, text] of Object.entries(many)) assert.equal(fs.readFileSync(path.join(run, rel), "utf8"), text);
+    assert.ok(fs.statSync(path.join(run, "empty")).isDirectory());
+    if (process.platform !== "win32") {
+      assert.equal(fs.statSync(path.join(run, "empty")).mode & 0o777, 0o700);
+      assert.equal(fs.statSync(path.join(run, "bin/tool")).mode & 0o111, 0o111);
+      assert.ok(fs.lstatSync(path.join(run, "node_modules/alias")).isSymbolicLink());
+      assert.equal(fs.readFileSync(path.join(run, "node_modules/alias/index.js"), "utf8"), "real");
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a file that will not copy ends the work, once the ones under way are done", async () => {
+  const started = [];
+  let done = 0;
+  await assert.rejects(
+    each(Array.from({ length: 50 }, (_, i) => i), 4, async (item) => {
+      started.push(item);
+      await new Promise((resolve) => setTimeout(resolve, item === 1 ? 1 : 15));
+      if (item === 1) throw new Error("disk full");
+      done += 1;
+    }),
+    /disk full/,
+  );
+  assert.deepEqual(started, [0, 1, 2, 3], "nothing new was started");
+  assert.equal(done, 3, "and nothing was still running");
 });

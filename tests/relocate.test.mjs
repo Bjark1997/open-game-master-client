@@ -145,3 +145,13 @@ test("an https world is not relocated to an insecure public address", async () =
   const moved = await relocateWorld({ origin: "https://a.example", instanceId: "world-1", codes: ["ABCD"] }, lan.deps);
   assert.deepEqual(moved, { found: true, origin: "http://192.168.1.9:3005", moved: true });
 });
+
+test("an address that has just given no answer is not asked again", async () => {
+  const { deps, calls } = world({ "https://b.example": "world-1" }, { ABCD: "https://b.example" });
+  const result = await relocateWorld(
+    { origin: "https://a.example", instanceId: "world-1", codes: ["ABCD"], silent: true },
+    deps,
+  );
+  assert.deepEqual(result, { found: true, origin: "https://b.example", moved: true });
+  assert.deepEqual(calls.probes, ["https://b.example"]);
+});

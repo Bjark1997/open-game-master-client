@@ -22,9 +22,12 @@ import { rotateLog } from "./log-files";
 
 const URL_WAIT_MS = 45_000;
 const REACHABLE_WAIT_MS = 90_000;
-// A named tunnel's warm-up is a courtesy, not a verdict, so it waits a
-// fraction of that before the host is handed their address.
+// How long a named tunnel is given to connect and its name to appear before
+// the host is handed the address regardless.
 const WARMUP_WAIT_MS = 20_000;
+// What cloudflared writes once Cloudflare's edge has the tunnel
+// (connection/observer.go), for the release pinned below.
+const CONNECTED_LINE = "Registered tunnel connection";
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
 // ELF on Linux, MZ on Windows: enough to reject an HTML error page that
@@ -202,13 +205,38 @@ export class QuickTunnel {
     }).catch(() => undefined);
   }
 
-  private attachLog(child: ChildProcess): void {
+  // Copies a named tunnel's output into the log, and settles once cloudflared
+  // says the edge has the tunnel, or it ends, or WARMUP_WAIT_MS has passed.
+  private attachLog(child: ChildProcess): Promise<void> {
     rotateLog(this.logFile);
     const log = fs.createWriteStream(this.logFile, { flags: "a" });
-    child.stdout?.on("data", (chunk) => log.write(chunk));
-    child.stderr?.on("data", (chunk) => log.write(chunk));
-    child.once("error", () => log.end());
-    child.once("exit", () => log.end());
+    return new Promise((resolve) => {
+      let waiting = true;
+      const settle = (): void => {
+        waiting = false;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(settle, WARMUP_WAIT_MS);
+      let tail = "";
+      child.stdout?.on("data", (chunk) => log.write(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => {
+        log.write(chunk);
+        if (!waiting) return;
+        // A chunk can end in the middle of the line.
+        tail += chunk.toString();
+        if (tail.includes(CONNECTED_LINE)) settle();
+        else tail = tail.slice(-CONNECTED_LINE.length);
+      });
+      child.once("error", () => {
+        log.end();
+        settle();
+      });
+      child.once("exit", () => {
+        log.end();
+        settle();
+      });
+    });
   }
 
   // Watches cloudflared's log output for the assigned public URL.
@@ -328,35 +356,36 @@ export class QuickTunnel {
     });
     this.session = session;
     this.mode = session ? "named" : "quick";
+    let connected = Promise.resolve();
     if (session) {
       this.url = session.url;
-      this.attachLog(child);
+      connected = this.attachLog(child);
     } else {
       this.url = await Promise.race([this.captureUrl(child), launchFailure]);
     }
-    child.once("exit", () => {
-      if (this.child === child) {
-        this.child = null;
-        this.setState("error", "The share tunnel closed unexpectedly.");
-      }
+    const exited = new Promise<void>((resolve) => {
+      child.once("exit", () => {
+        if (this.child === child) {
+          this.child = null;
+          this.setState("error", "The share tunnel closed unexpectedly.");
+        }
+        resolve();
+      });
     });
     if (session) {
       // A named tunnel is up the moment cloudflared connects with its
       // token: the hostname, its DNS record and the ingress rule were all
-      // made by the broker before this ran. The two checks below routinely
-      // fail for the host alone while working for everyone else, because a
-      // fresh CNAME takes time to reach this machine's resolver and a host
-      // behind NAT often cannot reach its own public hostname. Falling back
-      // to an anonymous trycloudflare address on either was the bug: the
-      // host was handed a worse address than the one already minted. Give
-      // the edge a short moment, then hand over the name regardless.
-      await Promise.race([this.waitDns(new URL(this.url).hostname, child, WARMUP_WAIT_MS).catch(
-        () => undefined,
-      ), launchFailure]);
-      await Promise.race([this.waitReachable(`${this.url}/api/health`, child, WARMUP_WAIT_MS).catch(
-        () => undefined,
-      ), launchFailure]);
-      if (child.exitCode !== null) {
+      // made by the broker before this ran. So that is what is waited for,
+      // and the name being in DNS, since a friend who asks for it too early
+      // has the miss remembered. The address itself is not tried from here:
+      // a host behind NAT often cannot reach its own public hostname, and
+      // waiting on that kept a working address from them for twenty seconds.
+      // Nor does a slow answer send the host to an anonymous trycloudflare
+      // address, a worse one than the one already minted; only the helper
+      // stopping does.
+      const named = this.waitDns(new URL(this.url).hostname, child, WARMUP_WAIT_MS).catch(() => undefined);
+      await Promise.race([Promise.all([connected, named]), exited, launchFailure]);
+      if (this.child !== child || child.exitCode !== null) {
         throw new Error("The tunnel helper stopped as it started.");
       }
       return;

@@ -32,6 +32,9 @@ export interface SavedWorld {
   instanceId: string;
   // Room codes seen on this host: every campaign the player has there.
   codes: readonly string[];
+  // The caller has just asked the address on file and got no answer, so it is
+  // not asked (and waited for) a second time.
+  silent?: boolean;
 }
 
 export type Relocation =
@@ -47,7 +50,7 @@ export async function relocateWorld(
   deps: RelocateDeps,
 ): Promise<Relocation> {
   const saved = (world.instanceId || "").trim();
-  const here = await deps.probe(world.origin).catch(() => null);
+  const here = world.silent ? null : await deps.probe(world.origin).catch(() => null);
   // Still where we left it. An entry with no stable id has to take that on
   // trust, exactly as it did before this existed.
   if (here && (!saved || here.instanceId === saved)) {

@@ -41,6 +41,9 @@ public final class ShareTunnel {
     private static final long LOG_CAP_BYTES = 1024L * 1024;
     private static final Pattern QUICK_URL = Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com");
 
+    /** What cloudflared writes once Cloudflare's edge has the tunnel (its connection/observer.go). */
+    private static final String CONNECTED_LINE = "Registered tunnel connection";
+
     /** Thrown when stop() cut a start short: the caller should report "stopped", not a failure. */
     public static final class StoppedException extends IOException {
         StoppedException() {
@@ -64,6 +67,8 @@ public final class ShareTunnel {
     private volatile boolean stopRequested;
     private volatile String url = "";
     private volatile String mode = "";
+    /** The child whose output has said the edge has its tunnel; an earlier child's word counts for nothing. */
+    private volatile Process connected;
     private volatile WorldEventListener listener;
     private volatile Boolean availableCache;
 
@@ -120,6 +125,7 @@ public final class ShareTunnel {
             boolean up = running();
             json.put("available", available());
             json.put("running", up);
+            json.put("connected", up && connected == process.get());
             json.put("url", up ? url : "");
             json.put("mode", up ? mode : "");
         } catch (Exception ignored) {
@@ -130,7 +136,8 @@ public final class ShareTunnel {
 
     /**
      * A named session: the broker already knows the hostname, so the process
-     * only needs to come up. The bridge confirms DNS and reachability.
+     * only needs to come up. The bridge waits for DNS and for status() to
+     * say the tunnel is connected.
      */
     public synchronized void startNamed(String token, String publicUrl) throws IOException {
         List<String> args = new ArrayList<>();
@@ -298,6 +305,7 @@ public final class ShareTunnel {
                     log.write('\n');
                     log.flush();
                     written += line.length() + 1;
+                    if (connected != child && line.contains(CONNECTED_LINE)) connected = child;
                     if (shape != null && found == null) {
                         Matcher match = shape.matcher(line);
                         if (match.find()) {

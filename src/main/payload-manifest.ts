@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { VerifyReport } from "../shared/types";
 import { MARKER } from "./payload-store";
-import { MODULES_DIR } from "./run-tree";
+import { MODULES_DIR, each } from "./run-tree";
 
 // What the staged payload holds, file by file, so a run tree can be checked
 // against the build it came from. The payload's build stamp (odm-payload.json,
@@ -68,15 +68,6 @@ export function listPayloadFiles(dir: string): string[] {
   };
   walk(dir, "");
   return out.sort();
-}
-
-// Runs `work` over `items` a few at a time.
-async function each<T>(items: readonly T[], width: number, work: (item: T) => Promise<void>): Promise<void> {
-  const queue = [...items];
-  const worker = async (): Promise<void> => {
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) await work(next);
-  };
-  await Promise.all(Array.from({ length: Math.min(width, queue.length) }, worker));
 }
 
 // Writes the manifest for the payload at `dir`, at its top, and returns it.

@@ -601,3 +601,69 @@ test("the glance carries the session state when the host sends it, and keeps its
   assert.deepEqual(parsed[1].glance.session, { between: false, next: null });
   assert.equal("session" in parsed[2].glance, false);
 });
+
+// One host that answers nothing costs seconds before it is given up on. The
+// others used to wait for it.
+test("a host that answers is shown while a silent one is still being asked", async () => {
+  let giveUp;
+  const silent = new Promise((resolve) => (giveUp = resolve));
+  const events = [];
+  const quick = "https://quick.example";
+  let title = "First";
+  let partialShown;
+  const partial = () => new Promise((resolve) => (partialShown = resolve));
+  const feed = createHomeFeed({
+    hosts: async () => [
+      host({ id: "quick", origin: quick, lastUsedAt: "2026-09-01T00:00:00.000Z" }),
+      host({ id: "silent", origin: "https://silent.example", lastUsedAt: "2026-09-03T00:00:00.000Z" }),
+    ],
+    localStatus: async () => ({ state: "stopped", origin: "" }),
+    fetchCampaigns: (asked) =>
+      asked === quick
+        ? Promise.resolve({ kind: "reply", status: 200, body: { campaigns: [{ ...rawCampaign, title }] } })
+        : silent,
+    loadCache: async () => ({ silent: { status: "online", campaigns: [campaign()], lastSeenAt: "2026-09-03T00:00:00.000Z" } }),
+    saveCache: async () => undefined,
+    emit: (event) => {
+      events.push(event);
+      if (event.partial) partialShown?.();
+    },
+    now: () => "now",
+  });
+  let shown = partial();
+  const first = feed.refresh();
+  await shown;
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].feed.hosts.map((entry) => [entry.id, entry.stale, entry.campaigns.length]), [["silent", true, 1], ["quick", false, 1]]);
+  assert.equal(events[0].feed.refreshedAt, "", "no refresh has finished yet");
+  giveUp({ kind: "failed", error: "gone" });
+  const whole = await first;
+  assert.equal(events.length, 2);
+  assert.equal("partial" in events[1], false);
+  assert.deepEqual(events[1].feed, whole);
+  assert.equal(whole.hosts[0].status, "offline");
+
+  // The next refresh starts from what the last one found, not from the cache.
+  title = "Second";
+  shown = partial();
+  const second = feed.refresh();
+  await second;
+  assert.equal(events.at(-1).feed.hosts[1].campaigns[0].title, "Second");
+  assert.equal(events.at(-1).partial, undefined);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(events.length, 3, "quick hosts are shown once, and nothing old lands after the whole feed");
+});
+
+test("only a host that gave no answer at all is looked for without being asked again", async () => {
+  const asked = [];
+  const h = harness({
+    hosts: [host({ id: "silent", origin: "https://silent.example" }), host({ id: "error", origin: "https://error.example" })],
+    replies: { "https://error.example": { kind: "reply", status: 502, body: null } },
+    relocate: async (input, silent) => {
+      asked.push([input.id, silent]);
+      return "";
+    },
+  });
+  await h.feed.refresh();
+  assert.deepEqual(asked.sort(), [["error", false], ["silent", true]]);
+});
