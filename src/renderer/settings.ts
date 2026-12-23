@@ -464,7 +464,7 @@ function worldsSection(): HTMLElement | null {
   const { card, body } = section(
     "link",
     "Visiting hosts",
-    "The app draws its own screens for hosts on server 0.31.0 or newer. Older hosts open their own pages.",
+    "The app draws its own screens for hosts on server 0.37.0 or newer. Older hosts open their own pages.",
   );
   const line = row(
     "If the app's own screens cannot open, load a host at least as new as this app through its bundled server. Off: the host opens its own pages.",

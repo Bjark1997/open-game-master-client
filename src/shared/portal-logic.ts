@@ -132,7 +132,12 @@ export function portalEligible(input: { bundled: string; remote: string }): Port
 // 0.31.0): the console's "Who goes" on Move the party and "Spoke against it"
 // on a deed send fields an older host drops, so a split party would never be
 // split and an objection never heard, with nothing on the screen to say so.
-export const NATIVE_MIN_SERVER = "0.31.0";
+// Raised for the story in each player's own language (server PR 1557, server
+// 0.49.0): opening a table now says which language its reader chose, in a
+// header an older host's cross-origin answer does not allow (it does from
+// 0.37.0). The app's request was refused before it was sent, and a player
+// who had picked a language could open no table there.
+export const NATIVE_MIN_SERVER = "0.37.0";
 
 export function nativeEligible(remote: string): PortalVerdict {
   const version = parseVersion(remote);

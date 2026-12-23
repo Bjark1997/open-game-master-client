@@ -6,7 +6,8 @@
 // the window.odmShell contract the pages already use inside the apps.
 import type { HostClient, StreamStop } from "../api/host.js";
 import type { SseEvent } from "../../shared/sse.js";
-import { hostRelativePath } from "../../shared/host-fetch.js";
+import { hostHeaders, hostRelativePath } from "../../shared/host-fetch.js";
+import { readLocaleChoice } from "@/lib/locale";
 import { rewriteCssUrls } from "../../shared/css-urls.js";
 import { BLANK_IMAGE, createCssUrlSwap } from "../../shared/css-url-swap.js";
 import { options } from "preact";
@@ -152,9 +153,7 @@ function patchedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return Promise.resolve(new Response(null, { status: 204 }));
   }
   const toHost = (): Promise<Response> => {
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.set("authorization", `Bearer ${client.session.token}`);
-    headers.set("x-odm-client", "shell");
+    const headers = hostHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined), client.session.token, readLocaleChoice());
     const target = `${client.origin}${path}`;
     const answer = !(input instanceof Request)
       ? base(target, { ...init, headers, credentials: "omit" })

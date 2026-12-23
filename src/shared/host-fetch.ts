@@ -5,6 +5,19 @@
 // Request object always carries an absolute URL, resolved against the page
 // when it was made, so the page's own origin is recognised as well.
 
+// What every request to the host carries: the session, that it is the app
+// asking, and the language the reader chose. On the website that choice rides
+// in a cookie; the app sends none, so a host's refusals came back in the
+// device's language under menus in another. A page that names a language of
+// its own keeps it, and "auto" leaves the device's word (accept-language).
+export function hostHeaders(own: ConstructorParameters<typeof Headers>[0], token: string, locale: string): Headers {
+  const headers = new Headers(own);
+  headers.set("authorization", `Bearer ${token}`);
+  headers.set("x-odm-client", "shell");
+  if (locale !== "auto" && !headers.has("x-odm-locale")) headers.set("x-odm-locale", locale);
+  return headers;
+}
+
 // The host path (pathname plus query) for a URL the page meant as its own,
 // or null for an address somewhere else.
 export function hostRelativePath(url: string, baseURI: string): string | null {
