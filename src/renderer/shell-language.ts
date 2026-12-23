@@ -153,7 +153,7 @@ export const SHELL_LABELS: Record<string, readonly [de: string, fr?: string, es?
   "The model's name, as your provider gives it": ["Der Name des Modells, wie dein Anbieter ihn angibt"],
   " (recommended)": [" (empfohlen)"],
   "Provider": ["Anbieter", "Fournisseur", "Proveedor"],
-  "Another provider": ["Ein anderer Anbieter", "Un autre fournisseur", "Otro proveedor"],
+  "Another provider": ["Ein anderer Anbieter", "Autre fournisseur", "Otro proveedor"],
   "Provider address": ["Adresse des Anbieters"],
   "Where the provider's OpenAI-compatible API answers, as its documentation gives it.": ["Wo die OpenAI-kompatible API des Anbieters erreichbar ist, wie in seiner Dokumentation angegeben."],
   "Get a key from {provider}": ["Einen Schlüssel bei {provider} holen", "Obtenir une clé chez {provider}", "Obtener una clave de {provider}"],
