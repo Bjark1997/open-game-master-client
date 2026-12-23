@@ -9,11 +9,16 @@ const runFile = promisify(execFile);
 
 // Which llama.cpp build runs the story model, and on which device.
 //
-// Pinned to the build behind llama.cpp's v0.9.0 release (b12110), not to the
-// newest nightly: the generated models preset depends on this build's flags,
-// and each archive's SHA-256 is checked against the table below. Raising
-// LLAMA_TAG means copying the new release's digests (GitHub lists one per
-// asset) into ASSETS.
+// Always llama.cpp's latest stable release, looked up on GitHub when the AI
+// engine is installed and again when the local AI starts (at most once a
+// day; manager.ts keeps the answer), never a build pinned in this app: new
+// models such as Qwen4 need a recent llama.cpp, and a pin went stale within
+// weeks. A stable release (v1.2.0 and on) carries one file, nightly-tag.txt,
+// naming the numbered build it stands for (b13368); that build's release
+// holds the archives, and GitHub publishes each archive's SHA-256, which the
+// download is checked against. An archive with no published digest is never
+// used. The preset (catalog.ts) only uses flags every build since b10662
+// has.
 //
 // The build follows the card the local AI runs on: CUDA for an NVIDIA card
 // whose driver runs the CUDA version the build was made with, Vulkan for
@@ -21,39 +26,33 @@ const runFile = promisify(execFile);
 // then pinned by name from `llama-server --list-devices`, so a machine with
 // an integrated GPU beside the real card never ends up running the model on
 // the wrong one.
-export const LLAMA_TAG = "b12110";
-const BASE = `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}`;
+
+const RELEASES = "https://api.github.com/repos/ggml-org/llama.cpp/releases";
 
 export type EngineBackend = "cuda13" | "cuda12" | "vulkan" | "metal";
 
-interface Asset {
+export interface ReleaseAsset {
+  url: string;
   sha256: string;
   // Download size, for the disk check and the progress label.
   mb: number;
 }
 
-const ASSETS: Record<string, Asset> = {
-  [`llama-${LLAMA_TAG}-bin-ubuntu-vulkan-x64.tar.gz`]: { sha256: "a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0", mb: 36 },
-  [`llama-${LLAMA_TAG}-bin-ubuntu-cuda-13.4-x64.tar.gz`]: { sha256: "2afd2ca540da119570b1dac36b5a2c862bb03a3b789c46661dfa55e600f5b19b", mb: 168 },
-  [`cudart-llama-${LLAMA_TAG}-bin-ubuntu-cuda-13.4-x64.tar.gz`]: { sha256: "9b1110161943882ec85c8e9ae641075ee8c962a50f8f1e36534ee65ea1e56ed9", mb: 440 },
-  [`llama-${LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`]: { sha256: "4af1e1da23661db4a5b84b29aae16ebc053df689c5b8b1427c4670f2c6406d8c", mb: 187 },
-  [`cudart-llama-${LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`]: { sha256: "6f1d562086d84ae85df880d3711079ec225602b51d530608e5001600625067dd", mb: 594 },
-  [`llama-${LLAMA_TAG}-bin-win-vulkan-x64.zip`]: { sha256: "9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f", mb: 38 },
-  [`llama-${LLAMA_TAG}-bin-win-cuda-13.4-x64.zip`]: { sha256: "dc910a969190b5d42e189afd73117f6bbdd8dd8ed6586342c5e0b82cab62c673", mb: 169 },
-  // The Windows runtime archives carry no build number in their names.
-  "cudart-llama-bin-win-cuda-13.4-x64.zip": { sha256: "738f8c251ac22b70c3ae6f83a10cf222725df0395246a2cf58f32bdb85fbe668", mb: 424 },
-  [`llama-${LLAMA_TAG}-bin-win-cuda-12.4-x64.zip`]: { sha256: "1ce755bc3a061889234048f88e33328e17971eaad73c4666cfeb26026b317fee", mb: 287 },
-  "cudart-llama-bin-win-cuda-12.4-x64.zip": { sha256: "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6", mb: 391 },
-  [`llama-${LLAMA_TAG}-bin-macos-arm64.tar.gz`]: { sha256: "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662", mb: 17 },
-};
+// One numbered llama.cpp build and the archives it ships.
+export interface EngineRelease {
+  tag: string;
+  assets: Record<string, ReleaseAsset>;
+}
 
 export interface EnginePlan {
   backend: EngineBackend;
   // For people: "CUDA 13", "Vulkan".
   label: string;
+  tag: string;
   // The first archive holds llama-server; the rest are runtime libraries
   // that must sit beside it (the CUDA builds look in their own folder).
   files: string[];
+  assets: Record<string, ReleaseAsset>;
 }
 
 const LABELS: Record<EngineBackend, string> = {
@@ -71,29 +70,98 @@ export function engineSupported(platform: string, arch: string): boolean {
   return (platform === "linux" || platform === "win32") ? arch === "x64" : platform === "darwin" && arch === "arm64";
 }
 
-function build(platform: string, backend: EngineBackend): EnginePlan {
-  const linux = platform === "linux";
-  const files: Record<EngineBackend, string[]> = {
-    vulkan: [linux ? `llama-${LLAMA_TAG}-bin-ubuntu-vulkan-x64.tar.gz` : `llama-${LLAMA_TAG}-bin-win-vulkan-x64.zip`],
-    cuda13: linux
-      ? [`llama-${LLAMA_TAG}-bin-ubuntu-cuda-13.4-x64.tar.gz`, `cudart-llama-${LLAMA_TAG}-bin-ubuntu-cuda-13.4-x64.tar.gz`]
-      : [`llama-${LLAMA_TAG}-bin-win-cuda-13.4-x64.zip`, "cudart-llama-bin-win-cuda-13.4-x64.zip"],
-    cuda12: linux
-      ? [`llama-${LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`, `cudart-llama-${LLAMA_TAG}-bin-ubuntu-cuda-12.8-x64.tar.gz`]
-      : [`llama-${LLAMA_TAG}-bin-win-cuda-12.4-x64.zip`, "cudart-llama-bin-win-cuda-12.4-x64.zip"],
-    metal: [`llama-${LLAMA_TAG}-bin-macos-arm64.tar.gz`],
-  };
-  return { backend, label: LABELS[backend], files: files[backend] };
+// The number of a build tag ("b13368" is 13368); 0 for anything else, such
+// as the "unknown" a legacy install records.
+export function buildNumber(tag: string): number {
+  const match = /^b(\d+)$/.exec(tag);
+  return match ? Number(match[1]) : 0;
 }
 
-// The CUDA version each build was compiled with. The driver must run at
-// least that version: these builds carry PTX for most cards, and a driver
-// older than the toolkit cannot compile it ("the provided PTX was compiled
-// with an unsupported toolchain" on the first request), so CUDA's
-// minor-version compatibility does not hold here.
-function cudaToolkit(platform: string, backend: "cuda13" | "cuda12"): string {
-  if (backend === "cuda13") return "13.4";
-  return platform === "linux" ? "12.8" : "12.4";
+interface GithubAsset {
+  name?: unknown;
+  browser_download_url?: unknown;
+  size?: unknown;
+  digest?: unknown;
+}
+
+// A build's archives as GitHub lists them, keeping only those with a
+// published SHA-256.
+export function releaseFrom(tag: string, assets: unknown): EngineRelease {
+  const out: Record<string, ReleaseAsset> = {};
+  for (const asset of Array.isArray(assets) ? (assets as GithubAsset[]) : []) {
+    const digest = typeof asset?.digest === "string" ? /^sha256:([0-9a-f]{64})$/i.exec(asset.digest) : null;
+    if (typeof asset?.name !== "string" || typeof asset.browser_download_url !== "string" || !digest?.[1]) continue;
+    out[asset.name] = {
+      url: asset.browser_download_url,
+      sha256: digest[1].toLowerCase(),
+      mb: Math.max(1, Math.round((typeof asset.size === "number" ? asset.size : 0) / 1_048_576)),
+    };
+  }
+  return { tag, assets: out };
+}
+
+// llama.cpp's latest stable release, resolved to the numbered build behind
+// it. Throws when GitHub cannot be reached or answers with something else.
+export async function fetchLatestRelease(fetchImpl: typeof fetch = fetch, timeoutMs = 20_000): Promise<EngineRelease> {
+  const get = async (url: string): Promise<Response> => {
+    const response = await fetchImpl(url, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "open-game-master-app" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${url}`);
+    return response;
+  };
+  const latest = (await (await get(`${RELEASES}/latest`)).json()) as { tag_name?: unknown; assets?: GithubAsset[] };
+  // A release tagged as a build already holds its archives.
+  if (typeof latest?.tag_name === "string" && buildNumber(latest.tag_name) > 0) {
+    return releaseFrom(latest.tag_name, latest.assets);
+  }
+  const pointer = (latest?.assets ?? []).find((asset) => asset?.name === "nightly-tag.txt");
+  if (typeof pointer?.browser_download_url !== "string") throw new Error("llama.cpp's latest release names no build.");
+  const tag = (await (await get(pointer.browser_download_url)).text()).trim();
+  if (!buildNumber(tag)) throw new Error(`llama.cpp's latest release names "${tag.slice(0, 40)}", which is not a build.`);
+  const build = (await (await get(`${RELEASES}/tags/${tag}`)).json()) as { assets?: unknown };
+  return releaseFrom(tag, build?.assets);
+}
+
+function planOf(backend: EngineBackend, release: EngineRelease, files: string[], label = LABELS[backend]): EnginePlan | null {
+  if (!files.length || files.some((file) => !release.assets[file])) return null;
+  return {
+    backend,
+    label,
+    tag: release.tag,
+    files,
+    assets: Object.fromEntries(files.map((file) => [file, release.assets[file] as ReleaseAsset])),
+  };
+}
+
+function vulkanFiles(platform: string, tag: string): string[] {
+  return [platform === "linux" ? `llama-${tag}-bin-ubuntu-vulkan-x64.tar.gz` : `llama-${tag}-bin-win-vulkan-x64.zip`];
+}
+
+// The newest CUDA build of each major version in the release, with the
+// runtime archive beside it: "13.5" and "12.8" on Linux, "13.5" and "12.4"
+// on Windows as of late 2026, read from the archive names rather than
+// assumed.
+export function cudaBuilds(platform: string, release: EngineRelease): Partial<Record<"cuda13" | "cuda12", { toolkit: string; files: string[] }>> {
+  const linux = platform === "linux";
+  const main = linux
+    ? new RegExp(`^llama-${release.tag}-bin-ubuntu-cuda-(\\d+)\\.(\\d+)-x64\\.tar\\.gz$`)
+    : new RegExp(`^llama-${release.tag}-bin-win-cuda-(\\d+)\\.(\\d+)-x64\\.zip$`);
+  const out: Partial<Record<"cuda13" | "cuda12", { toolkit: string; files: string[]; minor: number }>> = {};
+  for (const name of Object.keys(release.assets)) {
+    const match = main.exec(name);
+    if (!match) continue;
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    const key = major === 13 ? "cuda13" : major === 12 ? "cuda12" : null;
+    if (!key) continue;
+    const toolkit = `${major}.${minor}`;
+    const runtime = linux ? `cudart-llama-${release.tag}-bin-ubuntu-cuda-${toolkit}-x64.tar.gz` : `cudart-llama-bin-win-cuda-${toolkit}-x64.zip`;
+    if (!release.assets[runtime]) continue;
+    if ((out[key]?.minor ?? -1) < minor) out[key] = { toolkit, files: [name, runtime], minor };
+  }
+  return Object.fromEntries(Object.entries(out).map(([key, value]) => [key, { toolkit: value.toolkit, files: value.files }]));
 }
 
 // Whether a CUDA version ("13.10", as nvidia-smi prints it) is at least
@@ -110,40 +178,47 @@ export function cudaAtLeast(version: string | number | undefined, min: string): 
   return true;
 }
 
-// What to install for the card the local AI runs on. null where the app has
-// no build for the platform.
-export function enginePlan(platform: string, arch: string, gpu: GpuInfo | null | undefined): EnginePlan | null {
+// What to install from this release for the card the local AI runs on. null
+// where the app has no build for the platform, or the release lacks it.
+//
+// The driver must run at least the CUDA version a build was compiled with:
+// these builds carry PTX for most cards, and a driver older than the toolkit
+// cannot compile it ("the provided PTX was compiled with an unsupported
+// toolchain" on the first request), so CUDA's minor-version compatibility
+// does not hold here.
+export function enginePlan(platform: string, arch: string, gpu: GpuInfo | null | undefined, release: EngineRelease): EnginePlan | null {
   if (!engineSupported(platform, arch)) return null;
-  if (platform === "darwin") return build(platform, "metal");
+  if (platform === "darwin") return planOf("metal", release, [`llama-${release.tag}-bin-macos-arm64.tar.gz`]);
   if (gpu?.vendor === "nvidia") {
     const cuda = gpu.cudaVersion;
     const cc = gpu.computeCap ?? 0;
+    const builds = cudaBuilds(platform, release);
     // CUDA 13 dropped Maxwell, Pascal and Volta (compute capability < 7.5).
-    if (cudaAtLeast(cuda, cudaToolkit(platform, "cuda13")) && (cc === 0 || cc >= 7.5)) return build(platform, "cuda13");
-    if (cudaAtLeast(cuda, cudaToolkit(platform, "cuda12")) && (cc === 0 || cc >= 5)) return build(platform, "cuda12");
+    const c13 = builds.cuda13;
+    if (c13 && cudaAtLeast(cuda, c13.toolkit) && (cc === 0 || cc >= 7.5)) {
+      const plan = planOf("cuda13", release, c13.files);
+      if (plan) return plan;
+    }
+    const c12 = builds.cuda12;
+    if (c12 && cudaAtLeast(cuda, c12.toolkit) && (cc === 0 || cc >= 5)) {
+      const plan = planOf("cuda12", release, c12.files);
+      if (plan) return plan;
+    }
   }
   // AMD and Intel run best and most reliably on Vulkan (the ROCm and SYCL
   // builds need runtimes most machines do not have); so does an NVIDIA card
   // whose driver is too old for either CUDA build.
-  return build(platform, "vulkan");
+  return planOf("vulkan", release, vulkanFiles(platform, release.tag));
 }
 
 // The plan to fall back on when a CUDA build cannot see the card.
-export function vulkanPlan(platform: string, arch: string): EnginePlan | null {
+export function vulkanPlan(platform: string, arch: string, release: EngineRelease): EnginePlan | null {
   if (!engineSupported(platform, arch) || platform === "darwin") return null;
-  return build(platform, "vulkan");
-}
-
-export function engineUrl(file: string): string {
-  return `${BASE}/${file}`;
-}
-
-export function engineSha256(file: string): string | null {
-  return ASSETS[file]?.sha256 ?? null;
+  return planOf("vulkan", release, vulkanFiles(platform, release.tag));
 }
 
 export function planDownloadMb(plan: EnginePlan): number {
-  return plan.files.reduce((sum, file) => sum + (ASSETS[file]?.mb ?? 0), 0);
+  return plan.files.reduce((sum, file) => sum + (plan.assets[file]?.mb ?? 0), 0);
 }
 
 // ---------- devices ----------
@@ -282,8 +357,9 @@ export function sameBackend(installed: InstalledEngine, plan: EnginePlan): boole
   return installed.backend === plan.backend || installed.wanted === plan.backend;
 }
 
+// Whether the installed engine is this release's build of the planned kind.
 export function engineCurrent(installed: InstalledEngine | null, plan: EnginePlan): boolean {
-  return installed !== null && installed.tag === LLAMA_TAG && sameBackend(installed, plan);
+  return installed !== null && installed.tag === plan.tag && sameBackend(installed, plan);
 }
 
 // llama-server's environment: its shared libraries sit beside it (Linux
@@ -326,14 +402,16 @@ type Progress = (label: string, percent: number) => void;
 async function unpackPlan(plan: EnginePlan, platform: string, rootDir: string, target: string, onProgress: Progress): Promise<string> {
   const total = Math.max(1, planDownloadMb(plan));
   let done = 0;
-  const label = `Downloading the AI engine (llama.cpp ${LLAMA_TAG}, ${plan.label}, about ${total} MB)`;
+  const label = `Downloading the AI engine (llama.cpp ${plan.tag}, ${plan.label}, about ${total} MB)`;
   let bin: string | null = null;
   for (const [i, file] of plan.files.entries()) {
     const archive = path.join(rootDir, file);
-    const share = (ASSETS[file]?.mb ?? 0) / total;
-    await downloadVerified(engineUrl(file), archive, {
+    const asset = plan.assets[file];
+    if (!asset) throw new Error(`The llama.cpp ${plan.tag} release has no ${file}.`);
+    const share = asset.mb / total;
+    await downloadVerified(asset.url, archive, {
       kind: "archive",
-      sha256: engineSha256(file),
+      sha256: asset.sha256,
       onProgress: (percent) => onProgress(label, done + share * percent),
     });
     done += share * 100;
@@ -413,7 +491,7 @@ export async function installEngine(opts: {
         backend = opts.fallback.backend;
       }
     }
-    const engine: InstalledEngine = { tag: LLAMA_TAG, backend, ...(backend !== opts.plan.backend ? { wanted: opts.plan.backend } : {}) };
+    const engine: InstalledEngine = { tag: opts.plan.tag, backend, ...(backend !== opts.plan.backend ? { wanted: opts.plan.backend } : {}) };
     fs.writeFileSync(path.join(staging, MARKER), JSON.stringify(engine, null, 2));
     swapInEngine(staging, opts.binDir);
     return engine;

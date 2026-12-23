@@ -14,7 +14,14 @@ import {
 } from "../dist/main/local-ai/catalog.js";
 import { hfFileInfo, magicOk } from "../dist/main/local-ai/download.js";
 import { pickWindowsGpu, readWindowsAdapters } from "../dist/main/local-ai/hardware.js";
-import { enginePlan } from "../dist/main/local-ai/engine.js";
+import { enginePlan, releaseFrom } from "../dist/main/local-ai/engine.js";
+
+// A build's archives, as llama.cpp's releases list them.
+const release = releaseFrom("b13638", [
+  "llama-b13638-bin-ubuntu-vulkan-x64.tar.gz",
+  "llama-b13638-bin-win-vulkan-x64.zip",
+  "llama-b13638-bin-macos-arm64.tar.gz",
+].map((name, i) => ({ name, browser_download_url: `https://example.test/${name}`, size: 1_048_576, digest: `sha256:${String(i + 1).padStart(64, "0")}` })));
 
 const gamingPc = {
   platform: "linux",
@@ -47,41 +54,47 @@ const mac = {
 };
 
 test("llama archives exist for the three shipped platforms only", () => {
-  assert.ok(enginePlan("linux", "x64", null)?.files[0].includes("ubuntu-vulkan-x64"));
-  assert.ok(enginePlan("win32", "x64", null)?.files[0].includes("win-vulkan-x64"));
-  assert.ok(enginePlan("darwin", "arm64", null)?.files[0].includes("macos-arm64"));
-  assert.equal(enginePlan("linux", "arm64", null), null);
+  assert.ok(enginePlan("linux", "x64", null, release)?.files[0].includes("ubuntu-vulkan-x64"));
+  assert.ok(enginePlan("win32", "x64", null, release)?.files[0].includes("win-vulkan-x64"));
+  assert.ok(enginePlan("darwin", "arm64", null, release)?.files[0].includes("macos-arm64"));
+  assert.equal(enginePlan("linux", "arm64", null, release), null);
 });
 
-test("the ladder is ordered largest first and ends with gpt-oss-20b, the 16 GB minimum", () => {
-  for (let i = 1; i < CATALOG.length; i += 1) {
-    assert.ok(CATALOG[i].sizeGb < CATALOG[i - 1].sizeGb);
+// The list is the order of preference: the first that fits the card whole
+// is recommended.
+test("the ladder runs from the biggest Qwen3.6 down to the 16 GB pair: Qwen4, then gpt-oss-20b", () => {
+  const ladder = CATALOG.filter((entry) => entry.family === "qwen");
+  for (let i = 1; i < ladder.length; i += 1) {
+    assert.ok(ladder[i].needsGb < ladder[i - 1].needsGb);
   }
-  assert.equal(CATALOG[CATALOG.length - 1].id, "gpt-oss-20b");
-  assert.equal(CATALOG[CATALOG.length - 1].needsGb, 16);
+  assert.deepEqual(CATALOG.slice(-2).map((entry) => entry.id), ["qwen4-16gb", "gpt-oss-20b"]);
+  assert.ok(CATALOG.slice(-2).every((entry) => entry.needsGb <= 16), "both fit the 16 GB minimum");
+  assert.ok(CATALOG.slice(-2).every((entry) => entry.needsGb < ladder[ladder.length - 1].needsGb));
   assert.deepEqual(RETIRED.map((entry) => entry.id), ["qwen-q2", "gemma-12b"]);
   assert.ok(!CATALOG.some((entry) => RETIRED.includes(entry)));
 });
 
 // A 16 GB card with 64 GB beside it was recommended the 35B at Q8, mostly in
 // system memory, and its fights crawled (server issue 954).
-test("a 16GB VRAM gaming PC gets gpt-oss-20b on the card; the 35B at Q4 can be picked and says it runs from system memory", () => {
+test("a 16GB VRAM gaming PC gets Qwen4 on the card, gpt-oss-20b beside it; the 35B at Q4 can be picked and says it runs from system memory", () => {
   const tiers = sizeTiers(gamingPc, "");
-  assert.equal(tiers.find((tier) => tier.recommended)?.id, "gpt-oss-20b");
+  assert.equal(tiers.find((tier) => tier.recommended)?.id, "qwen4-16gb");
+  assert.equal(tiers.find((tier) => tier.id === "qwen4-16gb")?.systemMemory, false);
+  assert.equal(tiers.find((tier) => tier.id === "gpt-oss-20b")?.fits, true);
   assert.equal(tiers.find((tier) => tier.id === "gpt-oss-20b")?.systemMemory, false);
   const q4 = tiers.find((tier) => tier.id === "qwen-q4");
   assert.equal(q4?.fits, true, "a bigger tier can still be picked");
   assert.equal(q4?.systemMemory, true, "and says it runs partly from system memory");
   assert.equal(tiers.find((tier) => tier.id === "qwen-q8")?.fits, false);
   const issueMachine = sizeTiers({ ...gamingPc, ramGb: 64 }, "");
-  assert.equal(issueMachine.find((tier) => tier.recommended)?.id, "gpt-oss-20b");
+  assert.equal(issueMachine.find((tier) => tier.recommended)?.id, "qwen4-16gb");
   assert.equal(issueMachine.find((tier) => tier.id === "qwen-q8")?.systemMemory, true);
 });
 
 test("each card is recommended the best tier it holds whole", () => {
   const pick = (vramGb) => sizeTiers({ ...gamingPc, vramGb, ramGb: 64 }, "").find((tier) => tier.recommended)?.id;
-  assert.equal(pick(16), "gpt-oss-20b");
-  assert.equal(pick(20), "gpt-oss-20b");
+  assert.equal(pick(16), "qwen4-16gb");
+  assert.equal(pick(20), "qwen4-16gb");
   assert.equal(pick(24), "qwen-q3");
   assert.equal(pick(32), "qwen-q4");
   assert.equal(pick(40), "qwen-q6");
@@ -99,13 +112,14 @@ test("a machine without 16 GB of graphics memory is offered no storyteller", () 
   assert.ok(sizeTiers(eightGb, "").every((tier) => !tier.fits));
   // A 16 GB Mac leaves its GPU about 13 GB; a 24 GB one clears the minimum.
   assert.equal(meetsMinimum({ ...mac, ramGb: 16, vramGb: 16 }), false);
-  assert.equal(sizeTiers({ ...mac, ramGb: 24, vramGb: 24 }, "").find((tier) => tier.recommended)?.id, "gpt-oss-20b");
+  assert.equal(sizeTiers({ ...mac, ramGb: 24, vramGb: 24 }, "").find((tier) => tier.recommended)?.id, "qwen4-16gb");
 });
 
-test("a 16 GB card with 16 GB beside it gets gpt-oss-20b, all of it on the card", () => {
+test("a 16 GB card with 16 GB beside it gets Qwen4, all of it on the card; gpt-oss-20b keeps its own tuning", () => {
   const card = { ...gamingPc, ramGb: 16 };
   const tiers = sizeTiers(card, "");
-  assert.equal(tiers.find((tier) => tier.recommended)?.id, "gpt-oss-20b");
+  assert.equal(tiers.find((tier) => tier.recommended)?.id, "qwen4-16gb");
+  assert.doesNotMatch(presetFor(catalogEntry("qwen4-16gb"), "/q.gguf", card), /cpu-moe/);
   assert.equal(tiers.find((tier) => tier.id === "qwen-q4")?.fits, false);
   const preset = presetFor(catalogEntry("gpt-oss-20b"), "/m.gguf", card);
   assert.ok(preset.includes("[gpt-oss-20b]"));
@@ -128,7 +142,7 @@ test("an install from before the minimum still starts and shows, and is never of
   assert.equal(gemma?.recommended, false);
   const q2 = sizeTiers(gamingPc, "qwen-q2");
   assert.equal(q2.find((tier) => tier.id === "qwen-q2")?.installed, true);
-  assert.equal(q2.find((tier) => tier.recommended)?.id, "gpt-oss-20b");
+  assert.equal(q2.find((tier) => tier.recommended)?.id, "qwen4-16gb");
 });
 
 // Both load with every layer on the GPU: a helper the card cannot hold spills
@@ -293,9 +307,9 @@ test("the corrected scan moves the reporter's machine up the ladder and keeps a 
   const before = sizeTiers({ ...machine, vramGb: 4 }, "").find((tier) => tier.recommended);
   const after = sizeTiers({ ...machine, vramGb: 20 }, "").find((tier) => tier.recommended);
   // Misread as 4 GB the card sat below the 16 GB minimum and was offered nothing;
-  // read as 20 GB it holds gpt-oss-20b whole (the 35B's Q3 needs about 22).
+  // read as 20 GB it holds Qwen4 whole (the 35B's Q3 needs about 22).
   assert.equal(before, undefined);
-  assert.equal(after.id, "gpt-oss-20b");
+  assert.equal(after.id, "qwen4-16gb");
   const q2 = catalogEntry("qwen-q2");
   assert.match(presetFor(q2, "/m/q2.gguf", { ...machine, vramGb: 4 }), /cpu-moe/);
   assert.doesNotMatch(presetFor(q2, "/m/q2.gguf", { ...machine, vramGb: 20 }), /cpu-moe/);

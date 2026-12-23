@@ -1,9 +1,10 @@
 import { LOCAL_AI_MINIMUM_GB } from "../../shared/ai-setup";
 import type { HardwareInfo, LocalAiTier } from "../../shared/types";
 
-// The curated local AI catalog: one story model in a quant ladder, and
-// gpt-oss-20b for the 16 GB minimum below it. Deliberately tiny; the point is
-// a working table, not a model browser.
+// The curated local AI catalog: one story model in a quant ladder, Qwen4 for
+// the 16 GB minimum below it, and gpt-oss-20b beside Qwen4 for 16 GB as the
+// alternative. Deliberately tiny; the point is a working table, not a model
+// browser.
 //
 // The story model is Qwen3.6-35B-A3B, the same model the ODM server's
 // defaults were tuned against. A3B means ~3B active parameters per token
@@ -19,9 +20,17 @@ import type { HardwareInfo, LocalAiTier } from "../../shared/types";
 const QWEN_BASE = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main";
 const GEMMA_BASE = "https://huggingface.co/unsloth/gemma-4-12b-it-qat-GGUF/resolve/main";
 const GPT_OSS_BASE = "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main";
+const QWEN4_BASE = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main";
 
 // The llama.cpp build itself (which one, from where, on which device) is
 // engine.ts.
+
+// A further file a model needs beside its first one, in the same folder.
+export interface ModelPart {
+  url: string;
+  file: string;
+  sizeGb: number;
+}
 
 export interface CatalogEntry {
   id: string;
@@ -32,12 +41,21 @@ export interface CatalogEntry {
   alias: string;
   url: string;
   file: string;
+  // Everything downloaded, every part included.
   sizeGb: number;
+  // What sits on the card when it is not all of the download (Qwen4's
+  // n-gram table stays on disk and is read on demand).
+  loadedGb?: number;
   // File size plus KV cache and runtime overhead at the shipped context.
   needsGb: number;
   moe: boolean;
   // Whose samplers and reasoning settings the preset carries.
-  family: "qwen" | "gpt-oss" | "gemma";
+  family: "qwen" | "qwen4" | "gpt-oss" | "gemma";
+  // A split model's other files. llama.cpp loads them itself when the first
+  // file is named and they lie beside it with the split names.
+  parts?: ModelPart[];
+  // The first llama.cpp build that runs the model.
+  minBuild?: number;
 }
 
 export const CATALOG: CatalogEntry[] = [
@@ -90,10 +108,36 @@ export const CATALOG: CatalogEntry[] = [
     moe: true,
     family: "qwen",
   },
+  // The 16 GB tier, measured against gpt-oss-20b on a 16 GB card through the
+  // full rules (32 scripted turns): 2 turns missed against 4, 5 refused
+  // calls against 24, a median turn of 52 s against 38. The UD-IQ2_XXS quant
+  // puts 11.9 GB on the card; the second file is the 11.5 GB n-gram table,
+  // read from disk on demand (presetFor). Needs a llama.cpp from b12969.
+  {
+    id: "qwen4-16gb",
+    label: "Story model for 16 GB",
+    detail: "Qwen4-35B-A3B at 2-bit: plays the full rules better than gpt-oss-20b, with somewhat longer turns.",
+    alias: "qwen4-35b",
+    url: `${QWEN4_BASE}/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf`,
+    file: "Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+    parts: [
+      {
+        url: `${QWEN4_BASE}/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf`,
+        file: "Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+        sizeGb: 11.5,
+      },
+    ],
+    sizeGb: 23.4,
+    loadedGb: 11.9,
+    needsGb: 15,
+    moe: true,
+    family: "qwen4",
+    minBuild: 12969,
+  },
   {
     id: "gpt-oss-20b",
-    label: "Story model for 16 GB",
-    detail: "gpt-oss-20b: OpenAI's open model, the smallest that plays the full rules.",
+    label: "Shorter turns for 16 GB",
+    detail: "gpt-oss-20b: OpenAI's open model, quicker turns than Qwen4 but more slips in fights.",
     alias: "gpt-oss-20b",
     url: `${GPT_OSS_BASE}/gpt-oss-20b-MXFP4.gguf`,
     file: "gpt-oss-20b-MXFP4.gguf",
@@ -248,7 +292,7 @@ export function presetFor(
   // Experts to RAM when the file cannot live in VRAM. Never on unified
   // memory, where the distinction does not exist.
   const offload =
-    entry.moe && !hardware.unifiedMemory && entry.sizeGb > Math.max(hardware.vramGb - 2, 0);
+    entry.moe && !hardware.unifiedMemory && (entry.loadedGb ?? entry.sizeGb) > Math.max(hardware.vramGb - 2, 0);
   const lines = [
     "version = 1",
     "",
@@ -281,6 +325,33 @@ export function presetFor(
       "reasoning-budget = 2048",
       "reasoning-budget-message = Enough deliberation. Decide now: emit the exact tool calls the rules require, or answer directly.",
     );
+  } else if (entry.family === "qwen4") {
+    // As measured for the 16 GB tier. Four slots share one 96K cache, each
+    // capped at 64K (what the server packs against, as it reads n_ctx):
+    // with two, a helper call could be handed the story's slot and wipe its
+    // cached prompt, and the next turn read all of it again. The n-gram
+    // table (the second file) stays on disk, read on demand. Thinking off,
+    // with Qwen's own non-thinking samplers.
+    lines.push(
+      "c = 98304",
+      "parallel = 4",
+      "kv-unified = true",
+      "kv-unified-per-slot = 65536",
+      "ctk = q8_0",
+      "ctv = q8_0",
+      "load-mode = mmap",
+      "lazy-mode = on",
+      "override-tensor = per_layer_token_embd=CPU",
+      "batch-size = 2048",
+      "ubatch-size = 1024",
+      "ctx-checkpoints = 8",
+      "reasoning = off",
+      "temp = 0.7",
+      "top-p = 0.95",
+      "top-k = 20",
+      "min-p = 0.01",
+      "presence-penalty = 1.5",
+    );
   } else if (entry.family === "gpt-oss") {
     // As gpt-oss-20b was measured for the 16 GB minimum: the chat template's
     // own reasoning, capped, and llama.cpp's default samplers.
@@ -296,6 +367,13 @@ export function presetFor(
       "min-p = 0.0",
     );
   }
+  // On a machine whose graphics share one memory (Apple Silicon, Ryzen AI
+  // Max, a 16 GB board), llama-server's host prompt cache (8 GB by default)
+  // comes out of the same memory the model runs in: it got a 12B model
+  // killed for lack of memory on a 16 GB board. A discrete card keeps it.
+  if (hardware.unifiedMemory) {
+    lines.push("cache-ram = 0");
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -303,7 +381,7 @@ export function presetFor(
 // on demand rather than at startup: summaries are occasional, and boot
 // should spend its memory bandwidth on the story model. Sampling follows
 // Qwen's published instruct defaults for the 4B line.
-export function utilityPresetSection(modelPath: string, device = ""): string {
+export function utilityPresetSection(modelPath: string, device = "", unifiedMemory = false): string {
   const lines = [
     "",
     `[${UTILITY_ENTRY.alias}]`,
@@ -320,6 +398,8 @@ export function utilityPresetSection(modelPath: string, device = ""): string {
     "top-p = 0.8",
     "top-k = 20",
     "min-p = 0.0",
+    // As the story model's section, for the same reason.
+    ...(unifiedMemory ? ["cache-ram = 0"] : []),
   ];
   return `${lines.join("\n")}\n`;
 }

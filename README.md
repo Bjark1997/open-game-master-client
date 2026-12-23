@@ -124,7 +124,7 @@ of this repository's release workflow:
 <td width="50%" valign="top" align="center">
 <img src="https://raw.githubusercontent.com/Lebbitheplow/open-game-master/main/public/sidebar-icons/text-model.webp" width="56"><br>
 <b>Story AI, your choice</b><br>
-<sub>Decide who narrates your world: a person at the table, an AI Game Master on an OpenAI-compatible API key (OpenAI, OpenRouter, Groq and more), or, on desktop, a CLI agent you already pay for (Codex or Grok Build, which paint the pictures too, Claude Code or opencode) narrating on its own subscription, or a local model the app sizes to your hardware, downloads and runs for you: gpt-oss-20b on a 16 GB gaming card.</sub>
+<sub>Decide who narrates your world: a person at the table, an AI Game Master on an OpenAI-compatible API key (OpenAI, OpenRouter, Groq and more), or, on desktop, a CLI agent you already pay for (Codex or Grok Build, which paint the pictures too, Claude Code or opencode) narrating on its own subscription, or a local model the app sizes to your hardware, downloads and runs for you: Qwen4-35B-A3B on a 16 GB gaming card.</sub>
 </td>
 <td width="50%" valign="top" align="center">
 <img src="https://raw.githubusercontent.com/Lebbitheplow/open-game-master/main/public/sidebar-icons/images.webp" width="56"><br>
@@ -184,18 +184,25 @@ walks each door:
   also paints the scene images and can read the story aloud.
 - **A model on this computer** (desktop only, and only with at least 16 GB of graphics
   memory: a 16 GB card, or 24 GB of memory on a Mac). The app scans your GPU and
-  recommends the best storyteller that fits the card whole: gpt-oss-20b (12 GB
-  download) on a 16 GB card, Qwen3.6-35B-A3B at Q3 (17 GB) on a 24 GB card, at Q4
+  recommends the best storyteller that fits the card whole: Qwen4-35B-A3B at
+  2-bit on a 16 GB card (a 23 GB download, of which 12 GB loads on the card and
+  the rest, its n-gram table, is read from disk), with gpt-oss-20b (12 GB) beside
+  it for shorter turns, Qwen3.6-35B-A3B at Q3 (17 GB) on a 24 GB card, at Q4
   (22 GB) from 32 GB and at Q8 (38 GB) from 48 GB, and on a Mac or another machine
   whose graphics share one memory, the best that fits the graphics' share. It adds
   a small Qwen3.5-4B utility model for summaries when that fits on the card too.
   Below 16 GB it offers none, since no model that small plays the full rules well;
   use an API key, an agent, or a person at the table there. A bigger tier than
   the card holds can still be picked: it says so, and runs partly from system
-  memory, which makes every turn slower. It downloads a pinned llama.cpp build for the graphics card (CUDA on a
-  recent NVIDIA driver, Vulkan on AMD, Intel or an older NVIDIA driver, both on
-  Windows and Linux x64; Metal on Apple Silicon), writes the preset the AI Game
-  Master was tuned on, and starts and stops the model with your world.
+  memory, which makes every turn slower. It downloads llama.cpp's latest stable
+  build for the graphics card (CUDA on a recent NVIDIA driver, Vulkan on AMD,
+  Intel or an older NVIDIA driver, both on Windows and Linux x64; Metal on Apple
+  Silicon), checked against the digest GitHub publishes, and moves to each new
+  stable release when it starts the model (it keeps the one it has when GitHub
+  cannot be reached). It writes the preset the AI Game Master was tuned on (on a
+  Mac or another machine whose graphics share one memory, with llama.cpp's host
+  prompt cache off, since it comes out of that memory) and starts and stops the
+  model with your world.
 - **An agent you already pay for** (desktop only, not the Flatpak build). Codex, Grok
   Build, Claude Code or opencode, installed and signed in on this computer, narrates
   on the subscription you already pay for. Codex (a ChatGPT plan such as ChatGPT

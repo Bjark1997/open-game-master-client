@@ -251,3 +251,27 @@ test("an engine that exits during startup is reported, not restarted in a loop",
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("an engine too old for the model, with GitHub out of reach, is kept and the reason is shown", async () => {
+  const root = fixture();
+  const parts = ["Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", "Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf"];
+  for (const file of parts) fs.writeFileSync(path.join(root, "models", file), "");
+  fs.writeFileSync(path.join(root, "bin", "engine.json"), JSON.stringify({ tag: "b12110", backend: "vulkan" }));
+  fs.writeFileSync(path.join(root, "state.json"), JSON.stringify({ tierId: "qwen4-16gb", file: parts[0], utilityFile: "", llamaTag: "b12110" }));
+  let asked = 0;
+  const ai = manager(root, { latestRelease: async () => { asked += 1; throw new Error("offline"); } });
+  try {
+    await withFetch(serve({ health: ok({}) }), async () => {
+      assert.equal(ai.status().installedTierId, "qwen4-16gb", "both files of the split model count as installed");
+      await ai.start().catch(() => undefined);
+    });
+    assert.equal(asked, 1);
+    assert.match(ai.status().error, /needs llama\.cpp b12969 or newer; the installed engine is b12110/);
+    assert.ok(fs.existsSync(path.join(root, "bin", binName)), "the old engine is kept");
+    fs.rmSync(path.join(root, "models", parts[1]));
+    assert.equal(ai.status().installedTierId, "", "a missing part is a missing model");
+  } finally {
+    await ai.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
