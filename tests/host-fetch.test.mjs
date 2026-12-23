@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostRelativePath } from "../dist/shared/host-fetch.js";
+import { hostHeaders, hostRelativePath } from "../dist/shared/host-fetch.js";
 
 // A host page's fetch reaches the host whether it passes a root-relative
 // string or a Request (whose url is absolute, resolved against the app's
@@ -32,4 +32,14 @@ test("a Request made by the page resolves to a host path", () => {
   assert.equal(hostRelativePath(request.url, "https://localhost/index.html"), "/api/campaigns/c1/messages");
   const elsewhere = new globalThis.Request("https://example.com/api/x");
   assert.equal(hostRelativePath(elsewhere.url, "https://localhost/index.html"), null);
+});
+
+test("every request says the language the reader chose, and a page's own choice stands", () => {
+  const plain = hostHeaders({ "Content-Type": "application/json" }, "tok", "zh");
+  assert.equal(plain.get("x-odm-locale"), "zh");
+  assert.equal(plain.get("authorization"), "Bearer tok");
+  assert.equal(plain.get("x-odm-client"), "shell");
+  assert.equal(plain.get("content-type"), "application/json");
+  assert.equal(hostHeaders(undefined, "tok", "auto").has("x-odm-locale"), false, "the device's language stands");
+  assert.equal(hostHeaders({ "X-Odm-Locale": "fr" }, "tok", "zh").get("x-odm-locale"), "fr");
 });
