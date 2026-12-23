@@ -120,7 +120,7 @@ html.pad-active :focus:not(.tt-menu-item, .tt-slot, .tt-enter) {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border: 1px solid color-mix(in srgb, color-mix(in srgb, var(--theme-night-stone-500, #8f8aab) 45%, var(--theme-night-stone-600, #575170)) 40%, transparent);
@@ -191,7 +191,7 @@ select:where(:not(.game-root *)):focus {
   gap: 0.75rem;
   margin: 1.1rem 0;
   color: var(--ink-500);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -277,7 +277,7 @@ select:where(:not(.game-root *)):focus {
   .choice[aria-checked="true"], .choice:hover:not(:disabled) { transform: none; }
 }
 .choice .tag {
-  font-size: 0.7rem;
+  font-size: var(--text-caps);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--gold-300);
@@ -415,7 +415,7 @@ select:where(:not(.game-root *)):focus {
   box-shadow: 0 24px 64px rgba(4, 2, 12, 0.7), 0 0 0 1px color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 35%, transparent), 0 0 42px color-mix(in srgb, var(--theme-night-amber-500, #d4ab3a) 14%, transparent);
   animation: update-card-in 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-.update-popup .eyebrow { color: var(--gold-300, var(--theme-night-amber-300, #ecd287)); letter-spacing: 0.18em; text-transform: uppercase; font-size: 0.7rem; margin: 0 0 0.35rem; }
+.update-popup .eyebrow { color: var(--gold-300, var(--theme-night-amber-300, #ecd287)); letter-spacing: 0.18em; text-transform: uppercase; font-size: var(--text-caps); margin: 0 0 0.35rem; }
 .update-popup h2 { margin: 0 0 0.5rem; }
 .update-popup-note { min-height: 1.3rem; margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--gold-300, var(--theme-night-amber-300, #ecd287)); }
 .update-popup-note:empty { display: none; }

@@ -18,7 +18,7 @@ import { shellButton as button, chip, copyText, el, icon, input, shellElement, s
 import type { IconName } from "./dom.js";
 import { forgetSavedPictures } from "./game/object-urls.js";
 import { isGameShowing, mountAppearance, mountDeviceSettings } from "./game-screen.js";
-import { offlineToggle, renderHome } from "./home.js";
+import { offlineToggle, openOnPrimaryHost, renderHome } from "./home.js";
 import { GUIDE_URL, renderHelp } from "./help.js";
 import { openLocal, shareRow } from "./local.js";
 import { renderLocalAi } from "./local-ai.js";
@@ -63,6 +63,15 @@ function appearanceSection(): HTMLElement {
   const host = el("div", "game-root device-settings");
   host.append(spinner());
   body.append(host);
+  // The picker links to a page of the host's (the workshops, where a theme
+  // of your own is made). Over a world the world goes there itself, and
+  // Settings steps aside; with none open the shell opens the page.
+  host.addEventListener("click", (event) => {
+    const href = (event.target as Element | null)?.closest("a[href]")?.getAttribute("href") ?? "";
+    if (!href.startsWith("/") || href.startsWith("//")) return;
+    if (isGameShowing()) closeOverlay();
+    else openOnPrimaryHost(href);
+  });
   let gone = false;
   let unmount: (() => void) | null = null;
   onLeaveScreen(() => {
