@@ -247,15 +247,17 @@ test("16 GB is recommended Qwen4, with gpt-oss-20b still on offer; 24 GB keeps Q
   assert.equal(sizeTiers(mac, "").find((tier) => tier.recommended)?.id, "qwen4-16gb");
 });
 
-test("Qwen4's preset shares one cache across four slots, keeps the n-gram table on disk, and stays on a 16 GB card", () => {
+test("Qwen4's preset shares one cache across three slots, saves the prompts it read, keeps the n-gram table on disk, and stays on a 16 GB card", () => {
   const card = { platform: "linux", arch: "x64", ramGb: 32, vramGb: 16, gpuName: "", gpuVendor: "amd", unifiedMemory: false };
   const entry = catalogEntry("qwen4-16gb");
   assert.equal(entry.parts.length, 1, "the n-gram table is a second file");
   assert.equal(entry.parts[0].file, "Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf");
-  const preset = presetFor(entry, "/m/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", card);
-  for (const line of ["c = 98304", "parallel = 4", "kv-unified = true", "kv-unified-per-slot = 65536", "load-mode = mmap", "lazy-mode = on", "override-tensor = per_layer_token_embd=CPU", "reasoning = off"]) {
+  const preset = presetFor(entry, "/m/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", card, "", "/ai/slots");
+  for (const line of ["c = 98304", "parallel = 3", "kv-unified = true", "ctx-checkpoints = 7", "checkpoint-min-step = 5632", "slot-save-path = /ai/slots", "load-mode = mmap", "lazy-mode = on", "override-tensor = per_layer_token_embd=CPU", "reasoning = off"]) {
     assert.match(preset, new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"), line);
   }
+  assert.doesNotMatch(preset, /^kv-unified-per-slot/m, "a table's turns may use the whole cache");
+  assert.doesNotMatch(presetFor(catalogEntry("gpt-oss-20b"), "/m.gguf", card, "", "/ai/slots"), /^slot-save-path/m, "only the model that needs its prompts saved");
   assert.doesNotMatch(preset, /^cpu-moe/m, "the 11.9 GB that loads fits a 16 GB card whole");
   assert.doesNotMatch(preset, /^cache-ram/m, "a discrete card keeps the host prompt cache");
 });

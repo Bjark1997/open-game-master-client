@@ -186,7 +186,8 @@ walks each door:
   memory: a 16 GB card, or 24 GB of memory on a Mac). The app scans your GPU and
   recommends the best storyteller that fits the card whole: Qwen4-35B-A3B at
   2-bit on a 16 GB card (a 23 GB download, of which 12 GB loads on the card and
-  the rest, its n-gram table, is read from disk), with gpt-oss-20b (12 GB) beside
+  the rest, its n-gram table, is read from disk; the prompts it has read take about
+  3 GB more on disk), with gpt-oss-20b (12 GB) beside
   it for shorter turns, Qwen3.6-35B-A3B at Q3 (17 GB) on a 24 GB card, at Q4
   (22 GB) from 32 GB and at Q8 (38 GB) from 48 GB, and on a Mac or another machine
   whose graphics share one memory, the best that fits the graphics' share. It adds

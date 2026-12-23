@@ -63,6 +63,9 @@ export interface LocalAiTuning {
 // How long a looked-up release stands before GitHub is asked again.
 const RELEASE_MAX_AGE_MS = 24 * 60 * 60_000;
 
+// What Qwen4's saved prompts come to on disk, beside its files.
+const SLOTS_GB = 3;
+
 interface InstallState {
   tierId: string;
   file: string;
@@ -105,6 +108,11 @@ export class LocalAiManager {
   }
   private get modelsDir(): string {
     return path.join(this.rootDir, "models");
+  }
+  // The prompts the story model has read, saved by llama-server (about a
+  // gigabyte each, a handful at most) and worth nothing to another model.
+  private get slotsDir(): string {
+    return path.join(this.rootDir, "slots");
   }
   private get stateFile(): string {
     return path.join(this.rootDir, "state.json");
@@ -335,7 +343,7 @@ export class LocalAiManager {
       const release = await this.release();
       // Check free space before the first byte, not 38 GB into the stream.
       let neededGb = this.engineDiskGb(hardware, release);
-      if (!this.modelPresent(entry)) neededGb += entry.sizeGb;
+      if (!this.modelPresent(entry)) neededGb += entry.sizeGb + (entry.family === "qwen4" ? SLOTS_GB : 0);
       if (wantUtility && !fs.existsSync(utilityPath)) neededGb += UTILITY_ENTRY.sizeGb;
       await ensureDiskSpace(this.rootDir, neededGb);
       await this.ensureLlama(hardware, entry, release);
@@ -345,6 +353,7 @@ export class LocalAiManager {
       if (wantUtility && !fs.existsSync(utilityPath)) {
         await this.downloadModel(UTILITY_ENTRY, utilityPath);
       }
+      const before = this.state()?.file;
       const state: InstallState = {
         tierId,
         file: entry.file,
@@ -359,6 +368,9 @@ export class LocalAiManager {
         ...(entry.parts ?? []).map((part) => part.file),
         ...(wantUtility ? [UTILITY_ENTRY.file] : []),
       ]);
+      if (before !== entry.file) {
+        fs.rmSync(this.slotsDir, { recursive: true, force: true });
+      }
       for (const file of fs.readdirSync(this.modelsDir)) {
         if (!keep.has(file) && file.endsWith(".gguf")) {
           fs.rmSync(path.join(this.modelsDir, file), { force: true });
@@ -452,9 +464,10 @@ export class LocalAiManager {
     try {
       const hardware = await this.currentHardware();
       const device = await this.deviceFor(hardware, bin, state.llamaTag);
+      fs.mkdirSync(this.slotsDir, { recursive: true });
       fs.writeFileSync(
         this.presetFile,
-        presetFor(entry, path.join(this.modelsDir, entry.file), hardware, device) +
+        presetFor(entry, path.join(this.modelsDir, entry.file), hardware, device, this.slotsDir) +
           (state.utilityFile
             ? utilityPresetSection(path.join(this.modelsDir, state.utilityFile), device, hardware.unifiedMemory)
             : ""),
@@ -706,7 +719,7 @@ export class LocalAiManager {
   // stack alone; the two live under one root yet uninstall independently.
   async uninstallText(): Promise<void> {
     await this.stopServer();
-    const targets = [this.binDir, `${this.binDir}.new`, this.modelsDir, this.stateFile, this.presetFile, this.logFile];
+    const targets = [this.binDir, `${this.binDir}.new`, this.modelsDir, this.slotsDir, this.stateFile, this.presetFile, this.logFile];
     // A quit mid-download can leave the llama archive or its .part behind.
     try {
       for (const file of fs.readdirSync(this.rootDir)) {

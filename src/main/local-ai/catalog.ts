@@ -282,12 +282,15 @@ export function catalogEntry(tierId: string): CatalogEntry | null {
 // preset, so the 1.5 below never reaches ODM's own calls. Repetition is
 // stopped on the server, by its stream guard, not here.
 // device is the --device value of the card the player's local AI runs on
-// ("CUDA0", "Vulkan1"); "" leaves the choice to llama.cpp.
+// ("CUDA0", "Vulkan1"); "" leaves the choice to llama.cpp. slotsDir is the
+// folder Qwen4 keeps the prompts it has read in; it has to exist, or
+// llama-server refuses to load the model.
 export function presetFor(
   entry: CatalogEntry,
   modelPath: string,
   hardware: HardwareInfo,
   device = "",
+  slotsDir = "",
 ): string {
   // Experts to RAM when the file cannot live in VRAM. Never on unified
   // memory, where the distinction does not exist.
@@ -326,17 +329,19 @@ export function presetFor(
       "reasoning-budget-message = Enough deliberation. Decide now: emit the exact tool calls the rules require, or answer directly.",
     );
   } else if (entry.family === "qwen4") {
-    // As measured for the 16 GB tier. Four slots share one 96K cache, each
-    // capped at 64K (what the server packs against, as it reads n_ctx):
-    // with two, a helper call could be handed the story's slot and wipe its
-    // cached prompt, and the next turn read all of it again. The n-gram
-    // table (the second file) stays on disk, read on demand. Thinking off,
-    // with Qwen's own non-thinking samplers.
+    // As measured for the 16 GB tier, the flags the server's
+    // docs/text-backends.md gives for this model. Three slots share one 96K
+    // cache: the server keeps a table's turns on one of them and sends every
+    // other call to another, so a helper never takes the story's prompt. The
+    // checkpoints are few and far apart because this model cannot drop the
+    // end of a prompt: it goes back to one, and close together they would all
+    // sit in the last reply. The n-gram table (the second file) stays on
+    // disk, read on demand. Thinking off, with Qwen's own non-thinking
+    // samplers.
     lines.push(
       "c = 98304",
-      "parallel = 4",
+      "parallel = 3",
       "kv-unified = true",
-      "kv-unified-per-slot = 65536",
       "ctk = q8_0",
       "ctv = q8_0",
       "load-mode = mmap",
@@ -344,7 +349,8 @@ export function presetFor(
       "override-tensor = per_layer_token_embd=CPU",
       "batch-size = 2048",
       "ubatch-size = 1024",
-      "ctx-checkpoints = 8",
+      "ctx-checkpoints = 7",
+      "checkpoint-min-step = 5632",
       "reasoning = off",
       "temp = 0.7",
       "top-p = 0.95",
@@ -352,6 +358,11 @@ export function presetFor(
       "min-p = 0.01",
       "presence-penalty = 1.5",
     );
+    // The server saves the rules it has read here and puts them back in
+    // seconds, where reading them again takes a minute or two.
+    if (slotsDir) {
+      lines.push(`slot-save-path = ${slotsDir}`);
+    }
   } else if (entry.family === "gpt-oss") {
     // As gpt-oss-20b was measured for the 16 GB minimum: the chat template's
     // own reasoning, capped, and llama.cpp's default samplers.
